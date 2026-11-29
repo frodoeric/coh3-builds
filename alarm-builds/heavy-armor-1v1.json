@@ -1,6 +1,7 @@
 {
   "title": "Heavy Armor",
   "mode": "1v1",
+  "patch": "3.0.2",
   "myFaction": "British",
   "battlegroup": "Heavy Armor Battlegroup",
   "notes": "Taken from a public cohdb replay: a 44-minute 1v1 win on patch 3.0.2 by the #2 British 1v1 player (Heavy Armor 143-22 in 1v1), against the #1. Same opening as in that player's other British games since 3.0: Royal Engineers first, three Infantry Sections around a Dingo, Platoon Command Post near 5:45, Infantry Training and grenades at 7:00. Battlegroup unlocks have no fixed time; the notes say when they were taken. From 38:00 a suggested loop (not from the replay) repeats every 3:00.",

@@ -452,6 +452,7 @@ public sealed partial class FirestoreBuildStore : IBuildStore
         Optional("loopFrom", input.Loop?.From);
         Optional("loopEvery", input.Loop?.Every);
         Optional("mode", input.Mode);
+        Optional("patch", input.Patch);
         return fields;
     }
 
@@ -485,5 +486,6 @@ public sealed partial class FirestoreBuildStore : IBuildStore
         ReadLoop(doc),
         Str(doc, "ownerUsername"),
         Str(doc, "ownerId"),
-        Mode: Str(doc, "mode"));
+        Mode: Str(doc, "mode"),
+        Patch: Str(doc, "patch"));
 }

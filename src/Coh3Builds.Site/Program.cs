@@ -170,6 +170,10 @@ app.MapGet("/api/catalog", async (CancellationToken cancellationToken) =>
         ? Results.Ok(data)
         : Results.Problem("The unit catalog is not available right now.", statusCode: StatusCodes.Status503ServiceUnavailable));
 
+// What the page needs once: the current game patch (Site:CurrentPatch), to tell builds made for an older one.
+var currentPatch = BuildValidator.ValidPatch(app.Configuration["Site:CurrentPatch"]) ? app.Configuration["Site:CurrentPatch"] : null;
+app.MapGet("/api/site", () => Results.Ok(new { currentPatch }));
+
 app.MapGet("/icons", (string name) =>
     catalog.Portrait(name) is { } png ? Results.File(png, "image/png") : Results.NotFound());
 
