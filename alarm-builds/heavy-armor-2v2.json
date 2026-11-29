@@ -1,5 +1,6 @@
 {
-  "title": "Heavy Armor 2v2 · a top player's four wins on 3.0.1-3.0.2",
+  "title": "Heavy Armor",
+  "mode": "2v2",
   "myFaction": "British",
   "battlegroup": "Heavy Armor Battlegroup",
   "notes": "Built from four public cohdb replays: 2v2 wins with Heavy Armor on patches 3.0.1 and 3.0.2 by a top-10 British 1v1 player (Heavy Armor 181-74 in 2v2). Times are the median of the games where the step appears. Every game opened Section Command Post, Infantry Sections and a Dingo, then a Humber and a 6-pounder; the tech after that changed with the opponent (Bishops once, Stuarts once), so it is a choice here. Battlegroup unlocks have no fixed time; the notes say when they were taken. From 28:00 a suggested loop (not from the replays) repeats every 3:00.",

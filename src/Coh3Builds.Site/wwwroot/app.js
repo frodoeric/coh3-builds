@@ -4,6 +4,8 @@ import { BuildAlarm, onePerUnit, resolveChoices, expandLoop, voicesFor, clock } 
 
 const FACTIONS = [['AfrikaKorps', 'DAK'], ['Wehrmacht', 'Wehrmacht'], ['Americans', 'Americans'], ['British', 'British']];
 const FACTION_LABEL = Object.fromEntries(FACTIONS);
+/** The game modes a build can be made for (BuildValidator.Modes); a build without one is for any mode. */
+const MODES = ['1v1', '2v2', '3v3', '4v4'];
 const CATEGORIES = [['infantry', 'Infantry'], ['team_weapons', 'Support weapons'], ['vehicles', 'Vehicles']];
 const app = document.getElementById('app');
 let catalog = null;
@@ -61,7 +63,7 @@ const tokens = () => store.get('coh3-build-tokens', {});
 // so their language is dropped once and the alarm starts in English.
 const PREFS_KEY = 'coh3-build-prefs';
 const PREFS_VERSION = 2;
-const defaultPrefs = { language: 'en-US', voices: {}, lead: 10, author: '', faction: '', battlegroup: '', vs: '', sort: 'top' };
+const defaultPrefs = { language: 'en-US', voices: {}, lead: 10, author: '', mode: '', faction: '', battlegroup: '', vs: '', sort: 'top' };
 function storedPrefs() {
   const saved = store.get(PREFS_KEY, {});
   if (saved.v === PREFS_VERSION) return saved;
@@ -220,10 +222,16 @@ function stepLabel(step) {
     `${o.vsFaction ? `vs ${FACTION_LABEL[o.vsFaction] ?? o.vsFaction}, ` : ''}${signalText(o.if)} → ${thingLabel(o)}`).join('; ');
 }
 
-function buildMeta(build) {
-  return [FACTION_LABEL[build.faction] ?? build.faction, build.battlegroup, build.vsFaction ? `vs ${FACTION_LABEL[build.vsFaction]}` : 'vs any',
-    build.loop ? `↻ loop from ${clock(build.loop.from)}` : null]
-    .filter(Boolean).join(' · ');
+const tag = (text, cls = '', title = null) => h('span', { class: 'tag' + (cls ? ' ' + cls : ''), title }, text);
+
+/** Small chips with what a build is for (mode, faction, battlegroup, opponent), so the title only names the strategy. */
+function buildTags(build) {
+  return h('div', { class: 'tags' },
+    tag(build.mode ?? 'any mode', build.mode ? 'mode' : 'any', build.mode ? `Made for ${build.mode}` : 'For any mode'),
+    tag(FACTION_LABEL[build.faction] ?? build.faction, 'faction'),
+    tag(build.battlegroup ?? 'any battlegroup', build.battlegroup ? '' : 'any'),
+    tag(build.vsFaction ? `vs ${FACTION_LABEL[build.vsFaction] ?? build.vsFaction}` : 'vs any', build.vsFaction ? '' : 'any'),
+    build.loop ? tag(`↻ loop from ${clock(build.loop.from)}`, 'any', loopText(build.loop)) : null);
 }
 
 /** "From 20:00, the steps marked ↻ repeat every 3:00 until 60:00 or Stop." */
@@ -279,7 +287,7 @@ function showFlash() {
 async function listPage() {
   await getCatalog();
   const p = prefs();
-  const filters = { faction: p.faction, battlegroup: p.battlegroup, vs: p.vs, sort: p.sort === 'new' ? 'new' : 'top' };
+  const filters = { mode: MODES.includes(p.mode) ? p.mode : '', faction: p.faction, battlegroup: p.battlegroup, vs: p.vs, sort: p.sort === 'new' ? 'new' : 'top' };
   const results = h('div', { class: 'grid' });
   const filterBar = h('div', { class: 'filters' });
 
@@ -296,6 +304,12 @@ async function listPage() {
 
   function renderFilters() {
     filterBar.replaceChildren(
+      // The mode first: a 1v1 build rarely works in a 4v4. A build for any mode shows under every mode.
+      h('label', { class: 'field mode-filter' }, 'Mode', h('div', { class: 'chips' },
+        [['', 'Any'], ...MODES.map(m => [m, m])].map(([id, label]) => h('button', {
+          class: 'chip' + (filters.mode === id ? ' on' : ''),
+          onclick: () => { filters.mode = id; renderFilters(); load(); },
+        }, label)))),
       h('label', { class: 'field' }, 'Your faction', h('div', { class: 'chips' },
         h('button', { class: 'chip' + (filters.faction ? '' : ' on'), onclick: () => { filters.faction = ''; filters.battlegroup = ''; renderFilters(); load(); } }, 'All'),
         FACTIONS.map(([id, label]) => h('button', {
@@ -324,7 +338,8 @@ function card(build, isTop = false) {
       h('div', { class: 'title' }, build.title, build.isBase ? h('span', { class: 'badge-base' }, 'base') : null),
       isTop ? h('span', { class: 'badge-top' }, '★ Top') : null,
       h('span', { class: 'likes' + (build.likes > 0 ? ' some' : ''), title: `${build.likes} like${build.likes === 1 ? '' : 's'}` }, `♥ ${build.likes}`)),
-    h('div', { class: 'meta' }, buildMeta(build), ' · by ', build.author),
+    buildTags(build),
+    h('div', { class: 'meta' }, 'by ', build.author),
     h('div', { class: 'strip' }, build.steps.slice(0, 12).map(s => iconFor(s, build.faction, true))));
 }
 
@@ -529,7 +544,8 @@ async function buildPage(id) {
 
   render(showFlash(),
     h('h1', {}, build.title, build.isBase ? h('span', { class: 'badge-base' }, 'base') : null),
-    h('div', { class: 'meta' }, buildMeta(build), ' · by ', authorLink(build)),
+    buildTags(build),
+    h('div', { class: 'meta' }, 'by ', authorLink(build)),
     build.notes ? h('p', {}, build.notes) : null,
     actions,
     onPhone() ? null : phoneTip(),
@@ -556,10 +572,10 @@ async function editorPage({ id, from }) {
   }
   const byAccount = !id || !!source.ownerUsername;
   const draft = source
-    ? { title: id ? source.title : `${source.title} (custom)`.slice(0, 80), author: id ? source.author : p.author, faction: source.faction,
+    ? { title: id ? source.title : `${source.title} (custom)`.slice(0, 80), author: id ? source.author : p.author, mode: source.mode ?? '', faction: source.faction,
         battlegroup: source.battlegroup ?? '', vsFaction: source.vsFaction ?? '', notes: source.notes ?? '', steps: structuredClone(source.steps),
         loop: source.loop ? { ...source.loop } : null }
-    : { title: '', author: p.author, faction: p.faction || 'British', battlegroup: p.battlegroup || '', vsFaction: '', notes: '', steps: [], loop: null };
+    : { title: '', author: p.author, mode: MODES.includes(p.mode) ? p.mode : '', faction: p.faction || 'British', battlegroup: p.battlegroup || '', vsFaction: '', notes: '', steps: [], loop: null };
 
   // Unsaved work from before (reload, closed tab, new site version) comes back; only changes are kept.
   const key = draftKey({ id, from });
@@ -815,7 +831,7 @@ async function editorPage({ id, from }) {
     errorsEl.replaceChildren();
     // A build of an account shows the account's nickname (the server sets it); only a build from before accounts keeps a typed name.
     const author = byAccount ? me?.nickname ?? '' : draft.author;
-    const body = JSON.stringify({ ...draft, author, battlegroup: draft.battlegroup || null, vsFaction: draft.vsFaction || null, notes: draft.notes || null });
+    const body = JSON.stringify({ ...draft, author, mode: draft.mode || null, battlegroup: draft.battlegroup || null, vsFaction: draft.vsFaction || null, notes: draft.notes || null });
     try {
       if (id) {
         await api(`/api/builds/${id}`, { method: 'PUT', body, headers: token ? { 'X-Edit-Token': token } : {} });
@@ -852,10 +868,12 @@ async function editorPage({ id, from }) {
     h('div', { class: 'editor', oninput: schedulePersist, onchange: schedulePersist, onclick: schedulePersist },
       h('div', {},
         h('div', { class: 'form-grid' },
-          textField('Title', 'title', { max: 80, wide: true }),
+          textField('Title (the strategy; mode, faction and battlegroup show as tags)', 'title', { max: 80, wide: true }),
           byAccount
             ? h('label', { class: 'field' }, 'Published as', h('span', { class: 'as' }, me?.nickname ?? ''))
             : textField('Your name', 'author', { max: 32 }),
+          h('label', { class: 'field' }, 'Mode', h('select', { onchange: e => { draft.mode = e.target.value; } },
+            [['', 'Any'], ...MODES.map(m => [m, m])].map(([value, label]) => h('option', { value, selected: (draft.mode ?? '') === value }, label)))),
           h('label', { class: 'field' }, 'Opponent', factionSelect(draft.vsFaction, v => { draft.vsFaction = v; }, { allowAny: true, anyLabel: 'Any' })),
           h('label', { class: 'field' }, 'Faction', factionSelect(draft.faction, v => { draft.faction = v; draft.battlegroup = ''; renderBattlegroup(); renderSteps(); renderPalette(); })),
           h('label', { class: 'field' }, 'Battlegroup', bgHolder),
@@ -1114,6 +1132,8 @@ async function importPage() {
       const draft = {
         title: `${player.name} · ${faction}${player.battlegroup ? ` ${player.battlegroup}` : ''} on ${replay.map}`.slice(0, 80),
         author: me.nickname, faction: player.faction, battlegroup: player.battlegroup ?? '',
+        // The replay's mode when it is a regular one (an uneven "2v1" leaves it for any mode).
+        mode: MODES.includes(replay.mode) ? replay.mode : '',
         // A 1v1: the build is against that faction.
         vsFaction: opponents.length === 1 ? opponents[0].faction : '',
         notes: `Imported from a replay on ${replay.map} (${replay.mode}, ${clock(replay.durationSeconds)}).`,

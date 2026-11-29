@@ -17,7 +17,8 @@ public enum BuildSort { Top, New }
 /// </summary>
 public interface IBuildStore
 {
-    IReadOnlyList<Build> List(string? faction, string? battlegroup, string? vsFaction, BuildSort sort = BuildSort.Top);
+    /// <summary>Visible builds; null filters match anything, and a build without a mode or opponent matches every one.</summary>
+    IReadOnlyList<Build> List(string? faction, string? battlegroup, string? vsFaction, BuildSort sort = BuildSort.Top, string? mode = null);
     Build? Get(string id);
     LikeResult Like(string id, string visitorId, string network, DateTimeOffset now);
     bool Unlike(string id, string visitorId);
@@ -169,6 +170,7 @@ public sealed class BuildStore : IBuildStore
         AddColumn(connection, "creator_network");
         AddColumn(connection, "owner_id");
         AddColumn(connection, "owner_username");
+        AddColumn(connection, "mode");
         Execute(connection, """
             CREATE INDEX IF NOT EXISTS builds_created ON builds (created_at, creator_network);
             CREATE INDEX IF NOT EXISTS builds_owner ON builds (owner_id);
@@ -414,7 +416,7 @@ public sealed class BuildStore : IBuildStore
     /// Visible builds; null filters match anything. <see cref="BuildSort.Top"/>: most liked first, base builds
     /// first among equals, then newest. <see cref="BuildSort.New"/>: newest first.
     /// </summary>
-    public IReadOnlyList<Build> List(string? faction, string? battlegroup, string? vsFaction, BuildSort sort = BuildSort.Top)
+    public IReadOnlyList<Build> List(string? faction, string? battlegroup, string? vsFaction, BuildSort sort = BuildSort.Top, string? mode = null)
     {
         using var connection = Open();
         using var command = connection.CreateCommand();
@@ -425,12 +427,14 @@ public sealed class BuildStore : IBuildStore
               AND ($faction IS NULL OR faction = $faction)
               AND ($battlegroup IS NULL OR battlegroup = $battlegroup)
               AND ($vs IS NULL OR vs_faction IS NULL OR vs_faction = $vs)
+              AND ($mode IS NULL OR mode IS NULL OR mode = $mode)
             ORDER BY {order}
             LIMIT 200
             """;
         command.Parameters.AddWithValue("$faction", (object?)faction ?? DBNull.Value);
         command.Parameters.AddWithValue("$battlegroup", (object?)battlegroup ?? DBNull.Value);
         command.Parameters.AddWithValue("$vs", (object?)vsFaction ?? DBNull.Value);
+        command.Parameters.AddWithValue("$mode", (object?)mode ?? DBNull.Value);
         return ReadAll(command);
     }
 
@@ -515,9 +519,9 @@ public sealed class BuildStore : IBuildStore
         using var connection = Open();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO builds (id, title, author, faction, battlegroup, vs_faction, notes, steps, loop, edit_token_hash, creator_network,
+            INSERT INTO builds (id, title, author, faction, battlegroup, vs_faction, notes, steps, loop, mode, edit_token_hash, creator_network,
                 owner_id, owner_username, created_at, updated_at)
-            VALUES ($id, $title, $author, $faction, $battlegroup, $vs, $notes, $steps, $loop, $hash, $network, $owner, $username, $now, $now)
+            VALUES ($id, $title, $author, $faction, $battlegroup, $vs, $notes, $steps, $loop, $mode, $hash, $network, $owner, $username, $now, $now)
             """;
         AddContent(command, input);
         command.Parameters.AddWithValue("$id", id);
@@ -541,7 +545,7 @@ public sealed class BuildStore : IBuildStore
         using var command = connection.CreateCommand();
         command.CommandText = """
             UPDATE builds SET title = $title, author = $author, faction = $faction, battlegroup = $battlegroup,
-                vs_faction = $vs, notes = $notes, steps = $steps, loop = $loop, updated_at = $now
+                vs_faction = $vs, notes = $notes, steps = $steps, loop = $loop, mode = $mode, updated_at = $now
             WHERE id = $id
             """;
         AddContent(command, input);
@@ -580,11 +584,11 @@ public sealed class BuildStore : IBuildStore
         using var connection = Open();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO builds (id, title, author, faction, battlegroup, vs_faction, notes, steps, loop, is_base, seed_key, created_at, updated_at)
-            VALUES ($id, $title, $author, $faction, $battlegroup, $vs, $notes, $steps, $loop, 1, $seed, $now, $now)
+            INSERT INTO builds (id, title, author, faction, battlegroup, vs_faction, notes, steps, loop, mode, is_base, seed_key, created_at, updated_at)
+            VALUES ($id, $title, $author, $faction, $battlegroup, $vs, $notes, $steps, $loop, $mode, 1, $seed, $now, $now)
             ON CONFLICT (seed_key) DO UPDATE SET title = excluded.title, author = excluded.author, faction = excluded.faction,
                 battlegroup = excluded.battlegroup, vs_faction = excluded.vs_faction, notes = excluded.notes, steps = excluded.steps,
-                loop = excluded.loop,
+                loop = excluded.loop, mode = excluded.mode,
                 updated_at = CASE WHEN builds.steps = excluded.steps AND builds.title = excluded.title AND builds.loop IS excluded.loop
                     THEN builds.updated_at ELSE excluded.updated_at END
             """;
@@ -621,6 +625,7 @@ public sealed class BuildStore : IBuildStore
         command.Parameters.AddWithValue("$notes", (object?)input.Notes ?? DBNull.Value);
         command.Parameters.AddWithValue("$steps", JsonSerializer.Serialize(input.Steps, Json));
         command.Parameters.AddWithValue("$loop", input.Loop is null ? DBNull.Value : JsonSerializer.Serialize(input.Loop, Json));
+        command.Parameters.AddWithValue("$mode", (object?)input.Mode ?? DBNull.Value);
     }
 
     private static List<Build> ReadAll(SqliteCommand command)
@@ -640,7 +645,8 @@ public sealed class BuildStore : IBuildStore
                 (int)(long)reader["likes"],
                 Nullable("loop") is { } loop ? JsonSerializer.Deserialize<BuildLoop>(loop, Json) : null,
                 Nullable("owner_username"),
-                Nullable("owner_id")));
+                Nullable("owner_id"),
+                Mode: Nullable("mode")));
         }
         return builds;
     }

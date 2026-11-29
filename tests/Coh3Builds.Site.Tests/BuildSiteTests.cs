@@ -92,6 +92,38 @@ public sealed class BuildValidatorTests
     }
 }
 
+public sealed class ModeTests
+{
+    private static BuildInput Input(string? mode) =>
+        new("Mode test", "tester", "British", null, null, null, [new BuildStep(25, "unit", "Infantry Section")], Mode: mode);
+
+    [Theory]
+    [InlineData("1v1", "1v1")]
+    [InlineData(" 4V4 ", "4v4")]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void A_mode_is_one_of_the_four_or_none(string? mode, string? expected)
+    {
+        var (errors, clean) = BuildValidator.Validate(Input(mode), BuildValidatorTests.Catalog);
+        Assert.Empty(errors);
+        Assert.Equal(expected, clean.Mode);
+    }
+
+    [Theory]
+    [InlineData("2v1")]
+    [InlineData("5v5")]
+    [InlineData("1v1v1")]
+    public void Other_modes_are_refused(string mode) =>
+        Assert.Contains(BuildValidator.Validate(Input(mode), BuildValidatorTests.Catalog).Errors, e => e.Contains("mode"));
+
+    [Fact]
+    public void Base_builds_read_their_mode()
+    {
+        var input = BaseBuilds.Read(JsonNode.Parse("""{ "title": "Heavy Armor", "myFaction": "British", "mode": "2v2", "steps": [] }""")!);
+        Assert.Equal("2v2", input.Mode);
+    }
+}
+
 public sealed class TextStepTests
 {
     private static BuildInput Input(params BuildStep[] steps) =>
@@ -244,6 +276,23 @@ public abstract class BuildStoreContract
 
         Assert.Equal(["Older", "Base build", "Newer"], store.List(null, null, null).Select(b => b.Title));
         Assert.Equal(["Newer", "Older", "Base build"], store.List(null, null, null, BuildSort.New).Select(b => b.Title));
+    }
+
+    [SkippableFact]
+    public void The_mode_is_saved_changed_and_a_build_without_one_matches_every_mode_filter()
+    {
+        var store = NewStore();
+        var (duel, token) = store.Create(Input("Duel") with { Mode = "1v1" }, Now);
+        store.Create(Input("Anything"), Now);
+        store.UpsertBase("team", Input("Team", vs: null) with { Mode = "2v2" }, Now);
+
+        Assert.Equal("1v1", store.Get(duel.Id)!.Mode);
+        Assert.Equal(["Anything", "Duel"], store.List(null, null, null, mode: "1v1").Select(b => b.Title).Order());
+        Assert.Equal(["Anything", "Team"], store.List(null, null, null, mode: "2v2").Select(b => b.Title).Order());
+        Assert.Equal(3, store.List(null, null, null).Count);
+
+        store.Update(duel.Id, token, Input("Duel"), Now);
+        Assert.Null(store.Get(duel.Id)!.Mode);
     }
 
     [SkippableFact]
@@ -676,7 +725,7 @@ public sealed class BuildStoreTests : BuildStoreContract, IDisposable
         var store = NewStore();
 
         var old = store.Get("old1")!;
-        Assert.Equal(("Old build", null), (old.Title, old.Loop));
+        Assert.Equal(("Old build", null, null), (old.Title, old.Loop, old.Mode));
         var (build, _) = store.Create(Input() with { Loop = new BuildLoop(1200, 180) }, Now);
         Assert.Equal(new BuildLoop(1200, 180), store.Get(build.Id)!.Loop);
     }

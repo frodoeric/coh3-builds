@@ -173,8 +173,9 @@ app.MapGet("/api/catalog", async (CancellationToken cancellationToken) =>
 app.MapGet("/icons", (string name) =>
     catalog.Portrait(name) is { } png ? Results.File(png, "image/png") : Results.NotFound());
 
-app.MapGet("/api/builds", (string? faction, string? battlegroup, string? vs, string? sort) =>
-    store.List(Optional(faction), Optional(battlegroup), Optional(vs), sort == "new" ? BuildSort.New : BuildSort.Top));
+app.MapGet("/api/builds", (string? faction, string? battlegroup, string? vs, string? sort, string? mode) =>
+    store.List(Optional(faction), Optional(battlegroup), Optional(vs), sort == "new" ? BuildSort.New : BuildSort.Top,
+        BuildValidator.Modes.Contains(Optional(mode)) ? Optional(mode) : null));
 
 app.MapGet("/api/builds/{id}", (string id) => store.Get(id) is { } build ? Results.Ok(build) : Results.NotFound());
 
