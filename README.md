@@ -2,6 +2,9 @@
 
 The build-order website for Company of Heroes 3 at **https://coh3builds.com**.
 
+> **Work in progress.** The site is live and changes often; parts of this repository are still being moved in and
+> tidied up. Issues and ideas are welcome.
+
 - **Build orders with a voice alarm.** Browse, customize and share builds. While you play, the alarm runs in your
   browser (works best on a phone next to the screen) and speaks each step a few seconds before it is due ("In 10
   seconds: 2 Panzergrenadier"), with beeps when it is time. Steps can be units, base buildings, global or squad
