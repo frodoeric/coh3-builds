@@ -1,0 +1,53 @@
+{
+  "version": 99999,
+  "timestamp": "01/02/2026 10:00",
+  "game_type": "Automatch",
+  "matchhistory_id": 1,
+  "mod_uuid": "00000000-0000-0000-0000-000000000000",
+  "map": {
+    "filename": "data:scenarios\\multiplayer\\community\\synthetic_map_2p\\synthetic_map_2p",
+    "localized_name_id": "$1",
+    "localized_description_id": "$2"
+  },
+  "length": 100,
+  "players": [
+    {
+      "name": "SyntheticPlayerOne",
+      "human": true,
+      "faction": "Americans",
+      "team": "First",
+      "battlegroup": 111,
+      "battlegroup_selected_at": 50,
+      "ai_takeover_at": null,
+      "steam_id": 1,
+      "profile_id": 1,
+      "messages": [
+        { "tick": 10, "message": "hi" }
+      ],
+      "commands": [
+        { "Unknown": { "tick": 1, "index": 0, "action_type": "DCMD_CameraTrack" } },
+        { "BuildSquad": { "tick": 2, "index": 1, "pbgid": 1001, "source_identifier": 500 } },
+        { "UseAbility": { "tick": 3, "index": 2, "pbgid": 1002, "source_identifier": 501 } },
+        { "BuildGlobalUpgrade": { "tick": 4, "index": 3, "pbgid": 1003, "source_identifier": 502 } },
+        { "SelectBattlegroup": { "tick": 5, "index": 4, "pbgid": 111 } },
+        { "SelectBattlegroupAbility": { "tick": 6, "index": 5, "pbgid": 112 } },
+        { "UseBattlegroupAbility": { "tick": 7, "index": 6, "pbgid": 113 } }
+      ]
+    },
+    {
+      "name": "SyntheticPlayerTwo",
+      "human": true,
+      "faction": "Germans",
+      "team": "Second",
+      "battlegroup": 222,
+      "battlegroup_selected_at": 40,
+      "ai_takeover_at": null,
+      "steam_id": 2,
+      "profile_id": 2,
+      "messages": [],
+      "commands": [
+        { "Unknown": { "tick": 1, "index": 0, "action_type": "SCMD_Move" } }
+      ]
+    }
+  ]
+}

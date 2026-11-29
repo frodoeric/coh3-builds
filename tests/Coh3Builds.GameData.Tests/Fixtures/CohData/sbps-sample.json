@@ -1,0 +1,49 @@
+{
+  "hoff": {
+    "afrika_korps": {
+      "aircraft": {
+        "polish_cavalry_uk": {
+          "extensions": [
+            {
+              "squadexts": {
+                "template_reference": { "name": "squadexts", "value": "sbpextensions\\squad_ui_ext" },
+                "race_list": [
+                  {
+                    "race_data": {
+                      "info": {
+                        "screen_name": { "locstring": { "name": "screen_name", "value": "500001" } },
+                        "screen_name_short": { "locstring": { "name": "screen_name_short", "value": "0" } }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "pbgid": 1001.0,
+          "parent_pbg": { "instance_reference": "sbps/races/afrika_korps/aircraft/polish_cavalry_uk" }
+        },
+        "no_locstring_unit": {
+          "extensions": [
+            {
+              "squadexts": {
+                "template_reference": { "name": "squadexts", "value": "sbpextensions\\squad_ui_ext" },
+                "race_list": [
+                  {
+                    "race_data": {
+                      "info": {
+                        "screen_name": { "locstring": { "name": "screen_name", "value": "0" } }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "pbgid": 1002.0,
+          "parent_pbg": { "instance_reference": "sbps/races/afrika_korps/aircraft/no_locstring_unit" }
+        }
+      }
+    }
+  }
+}

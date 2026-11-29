@@ -1,0 +1,78 @@
+{
+  "title": "Indian Artillery 1v1 · reacts to Wehrmacht/DAK (community)",
+  "myFaction": "British",
+  "battlegroup": "Indian Artillery Battlegroup",
+  "notes": "Community build for 3.0.1, not measured. Times are approximate; choices are said aloud, faction-only ones are settled when the alarm knows the opponent. From 20:00 a suggested late-game loop (not from the community tip) repeats every 3:00: one unit for what the opponent fields, then reinforce, spend munitions and check command points. If you skipped the 17-pounder or Bishop unlock earlier, research it before the first loop unit.",
+  "steps": [
+    { "at": "0:04", "unitName": "Section Command Post", "kind": "building" },
+    { "at": "0:25", "unitName": "Infantry Section", "quantity": 1 },
+    { "at": "0:45", "unitName": "Infantry Section", "quantity": 1 },
+    {
+      "at": "1:30", "unitName": "Choice", "kind": "choice",
+      "options": [
+        { "vsFaction": "AfrikaKorps", "if": "otherwise", "unitName": "Infantry Section", "quantity": 1 },
+        { "vsFaction": "Wehrmacht", "if": "earlyMachineGun", "unitName": "Dingo Light Scout Car", "quantity": 1 },
+        { "vsFaction": "Wehrmacht", "if": "machineGunHolds", "unitName": "ML 3-inch Mortar Team", "quantity": 1 },
+        { "vsFaction": "Wehrmacht", "if": "otherwise", "unitName": "Infantry Section", "quantity": 1 }
+      ]
+    },
+    {
+      "at": "3:30", "unitName": "Choice", "kind": "choice",
+      "options": [
+        { "if": "lightVehicles", "unitName": "Boys Anti-tank Rifle Package", "kind": "upgrade", "squad": "Infantry Section", "quantity": 1 },
+        { "if": "otherwise", "unitName": "Recce Package", "kind": "upgrade", "squad": "Infantry Section", "quantity": 1 }
+      ]
+    },
+    { "at": "4:30", "unitName": "Platoon Command Post", "kind": "building" },
+    {
+      "at": "5:30", "unitName": "Choice", "kind": "choice",
+      "options": [
+        { "if": "lightVehicles", "unitName": "6-pounder Anti-tank Gun Team", "quantity": 1 }
+      ]
+    },
+    { "at": "6:00", "unitName": "Gurkha Rifles Section", "quantity": 1 },
+    { "at": "6:20", "unitName": "Thompson Submachine Gun Package", "kind": "upgrade", "squad": "Gurkha Rifles Section" },
+    { "at": "6:40", "unitName": "Unlock M3 Stuart Light Tanks", "kind": "upgrade" },
+    { "at": "7:20", "unitName": "M3 Stuart Light Tank", "quantity": 1 },
+    { "at": "10:00", "unitName": "Company Command Post", "kind": "building" },
+    {
+      "at": "10:30", "unitName": "Choice", "kind": "choice",
+      "options": [
+        { "if": "entrenched", "unitName": "Unlock Bishop Self-propelled Artillery", "kind": "upgrade", "quantity": 1 }
+      ]
+    },
+    { "at": "11:00", "unitName": "Infantry Training", "kind": "upgrade" },
+    {
+      "at": "11:10", "unitName": "Choice", "kind": "choice",
+      "options": [
+        { "if": "entrenched", "unitName": "Bishop Self-propelled Artillery", "quantity": 1 }
+      ]
+    },
+    {
+      "at": "11:30", "unitName": "Choice", "kind": "choice",
+      "options": [
+        { "if": "armor", "unitName": "Unlock Towed 17-pounder Anti-tank Guns", "kind": "upgrade", "quantity": 1 }
+      ]
+    },
+    {
+      "at": "12:00", "unitName": "Choice", "kind": "choice",
+      "options": [
+        { "if": "armor", "unitName": "17-pounder Anti-tank Gun Team", "quantity": 1 },
+        { "if": "otherwise", "unitName": "Crusader II Medium Tank", "quantity": 1 }
+      ]
+    },
+    { "at": "12:40", "unitName": "6-pounder Gun Conversion", "kind": "upgrade", "squad": "Crusader II Medium Tank" },
+    {
+      "at": "20:00", "unitName": "Choice", "kind": "choice",
+      "options": [
+        { "if": "armor", "unitName": "17-pounder Anti-tank Gun Team", "quantity": 1 },
+        { "if": "entrenched", "unitName": "Bishop Self-propelled Artillery", "quantity": 1 },
+        { "if": "otherwise", "unitName": "Crusader II Medium Tank", "quantity": 1 }
+      ]
+    },
+    { "at": "20:45", "unitName": "Reinforce and repair: pull hurt squads and tanks back. Near pop cap? Skip the next unit and save fuel.", "unitNamePt": "Reforce e conserte: recue os esquadrões e tanques feridos. Perto do limite de população? Pule a próxima unidade e guarde combustível.", "kind": "note" },
+    { "at": "21:30", "unitName": "Spend munitions: weapon upgrades, mines or a barrage from the battlegroup.", "unitNamePt": "Gaste munição: upgrades de arma, minas ou uma barragem do battlegroup.", "kind": "note" },
+    { "at": "22:15", "unitName": "Check command points: take the next battlegroup unlock.", "unitNamePt": "Confira os pontos de comando: pegue o próximo desbloqueio do battlegroup.", "kind": "note" }
+  ],
+  "loop": { "from": "20:00", "every": "3:00" }
+}

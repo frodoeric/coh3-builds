@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>Coh3Builds.Site</AssemblyName>
+    <RootNamespace>Coh3Builds.Site</RootNamespace>
+  </PropertyGroup>
+
+  <!-- Unit/building/upgrade/battlegroup catalog from coh3-data, and (local only) portraits from the game install. -->
+  <ItemGroup>
+    <ProjectReference Include="..\Coh3Builds.GameData\Coh3Builds.GameData.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Google.Cloud.Firestore" Version="4.7.0" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="9.0.23" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Coh3Builds.Site.Tests" />
+  </ItemGroup>
+
+</Project>

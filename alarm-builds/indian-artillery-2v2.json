@@ -1,0 +1,83 @@
+{
+  "title": "Indian Artillery 2v2 · artillery behind an armored ally (community)",
+  "myFaction": "British",
+  "battlegroup": "Indian Artillery Battlegroup",
+  "notes": "Community build for 3.0.1, not measured, for 2v2 next to an ally who holds the front with tanks (for example Wehrmacht Breakthrough). Teams start with 465 manpower and 6 fuel in 2v2, so the first units come a little sooner than in 1v1. Hold one fuel point around the Vickers, don't push. Battlegroup: Gurkhas first on the left; on the right Artillery Saturation (it adds shots to the Bishop's barrage), then Airburst, then the BL5.5 emplacement. The 4.2-inch mortar excludes Saturation, so this build skips it. Choices are said aloud. From 20:00 a suggested late-game loop repeats every 3:00.",
+  "steps": [
+    { "at": "0:04", "unitName": "Section Command Post", "kind": "building" },
+    { "at": "0:25", "unitName": "Infantry Section", "quantity": 1 },
+    { "at": "0:45", "unitName": "Infantry Section", "quantity": 1 },
+    {
+      "at": "1:20", "unitName": "Choice", "kind": "choice",
+      "options": [
+        { "if": "aggressive", "unitName": "Infantry Section", "quantity": 1 },
+        { "if": "otherwise", "unitName": "Vickers Machine Gun Team", "quantity": 1 }
+      ]
+    },
+    { "at": "1:50", "unitName": "Set the Vickers on one fuel point with the two sections on its flanks. Hold the line, don't push.", "unitNamePt": "Ponha a Vickers num ponto de combustível, com as duas seções nos flancos. Segure a linha, não avance.", "kind": "note" },
+    {
+      "at": "3:30", "unitName": "Choice", "kind": "choice",
+      "options": [
+        { "if": "lightVehicles", "unitName": "Boys Anti-tank Rifle Package", "kind": "upgrade", "squad": "Infantry Section", "quantity": 1 },
+        { "if": "otherwise", "unitName": "Recce Package", "kind": "upgrade", "squad": "Infantry Section", "quantity": 1 }
+      ]
+    },
+    { "at": "5:00", "unitName": "Command points: unlock the Gurkha Rifles Section.", "unitNamePt": "Pontos de comando: desbloqueie os Gurkhas.", "kind": "note" },
+    { "at": "5:30", "unitName": "Gurkha Rifles Section", "quantity": 1 },
+    {
+      "at": "5:50", "unitName": "Choice", "kind": "choice",
+      "options": [
+        { "if": "openMap", "unitName": "Bren Light Machine Gun", "kind": "upgrade", "squad": "Gurkha Rifles Section", "quantity": 1 },
+        { "if": "otherwise", "unitName": "Thompson Submachine Gun Package", "kind": "upgrade", "squad": "Gurkha Rifles Section", "quantity": 1 }
+      ]
+    },
+    { "at": "7:30", "unitName": "Command points: take Artillery Saturation on the right side.", "unitNamePt": "Pontos de comando: pegue Artillery Saturation, do lado direito.", "kind": "note" },
+    { "at": "9:00", "unitName": "Platoon Command Post", "kind": "building" },
+    { "at": "9:20", "unitName": "Unlock Bishop Self-propelled Artillery", "kind": "upgrade" },
+    { "at": "10:00", "unitName": "Bishop Self-propelled Artillery", "quantity": 1 },
+    { "at": "10:30", "unitName": "Bishop: shell machine guns, bunkers and massed infantry from behind your ally's tanks.", "unitNamePt": "Bishop: bombardeie metralhadoras, bunkers e infantaria agrupada, atrás dos tanques do aliado.", "kind": "note" },
+    {
+      "at": "11:00", "unitName": "Choice", "kind": "choice",
+      "options": [
+        { "if": "lightVehicles", "unitName": "6-pounder Anti-tank Gun Team", "quantity": 1 }
+      ]
+    },
+    { "at": "11:40", "unitName": "Infantry Training", "kind": "upgrade" },
+    { "at": "13:00", "unitName": "Company Command Post", "kind": "building" },
+    {
+      "at": "13:40", "unitName": "Choice", "kind": "choice",
+      "options": [
+        { "if": "armor", "unitName": "Crusader II Medium Tank", "quantity": 1 },
+        { "if": "otherwise", "unitName": "Unlock Matilda II Heavy Tanks", "kind": "upgrade", "quantity": 1 }
+      ]
+    },
+    {
+      "at": "14:40", "unitName": "Choice", "kind": "choice",
+      "options": [
+        { "if": "armor", "unitName": "Crusader II Medium Tank", "quantity": 1 },
+        { "if": "otherwise", "unitName": "Matilda II Heavy Tank", "quantity": 1 }
+      ]
+    },
+    {
+      "at": "15:40", "unitName": "Choice", "kind": "choice",
+      "options": [
+        { "if": "armor", "unitName": "6-pounder Gun Conversion", "kind": "upgrade", "squad": "Crusader II Medium Tank", "quantity": 1 }
+      ]
+    },
+    { "at": "16:00", "unitName": "Keep the tanks near the artillery to stop flanks. They turn slowly in 3.0, so don't chase.", "unitNamePt": "Mantenha os tanques perto da artilharia para barrar flancos. Eles viram devagar no 3.0, então não persiga.", "kind": "note" },
+    { "at": "17:00", "unitName": "Command points: take the Off-map Airburst Barrage.", "unitNamePt": "Pontos de comando: pegue a Off-map Airburst Barrage.", "kind": "note" },
+    { "at": "18:00", "unitName": "Command points: place the BL5.5 Artillery Emplacement at the back, covered by your ally.", "unitNamePt": "Pontos de comando: ponha a BL5.5 Artillery Emplacement atrás, protegida pelo aliado.", "kind": "note" },
+    {
+      "at": "20:00", "unitName": "Choice", "kind": "choice",
+      "options": [
+        { "if": "armor", "unitName": "Crusader II Medium Tank", "quantity": 1 },
+        { "if": "entrenched", "unitName": "Bishop Self-propelled Artillery", "quantity": 1 },
+        { "if": "otherwise", "unitName": "Infantry Section", "quantity": 1 }
+      ]
+    },
+    { "at": "20:45", "unitName": "Reinforce and repair: pull hurt squads and tanks back. Near pop cap? Skip the next unit and save fuel.", "unitNamePt": "Reforce e conserte: recue os esquadrões e tanques feridos. Perto do limite de população? Pule a próxima unidade e guarde combustível.", "kind": "note" },
+    { "at": "21:30", "unitName": "Spend munitions: Airburst or the BL5.5 barrage on the enemy's main push.", "unitNamePt": "Gaste munição: Airburst ou a barragem da BL5.5 no avanço principal do inimigo.", "kind": "note" },
+    { "at": "22:15", "unitName": "Ask your ally where their tanks push next and move the artillery to cover it.", "unitNamePt": "Pergunte ao aliado onde os tanques vão avançar e mova a artilharia para cobrir.", "kind": "note" }
+  ],
+  "loop": { "from": "20:00", "every": "3:00" }
+}

@@ -1,0 +1,881 @@
+using System.Text.Json.Nodes;
+using Coh3Builds.Site;
+using Coh3Builds.GameData.Preprocessing;
+
+namespace Coh3Builds.Site.Tests;
+
+public sealed class BuildValidatorTests
+{
+    internal static readonly SiteCatalogData Catalog = new(
+        Portraits: false,
+        Factions:
+        [
+            new FactionCatalog("British",
+                [
+                    new CatalogUnit("Infantry Section", "infantry", 260, 0, 0, 6, 20, ["Bren Light Machine Gun"], null),
+                    new CatalogUnit("ML 4.2-inch Heavy Mortar Team", "team_weapons", 300, 0, 0, 6, null, [], null),
+                ],
+                ["Platoon Command Post"],
+                [new CatalogUpgrade("Grenade Package", 125, 15, 0, 25)],
+                [
+                    new CatalogBattlegroup("indian_artillery", "Indian Artillery Battlegroup", ["Infantry Section", "ML 4.2-inch Heavy Mortar Team"]),
+                    new CatalogBattlegroup("polish_cavalry", "Polish Cavalry", ["Infantry Section"]),
+                ]),
+        ],
+        Signals: new Dictionary<string, string[]> { ["otherwise"] = ["otherwise", "senão"], ["lightVehicles"] = ["if you see light vehicles", "se vir veículos leves"] });
+
+    private static BuildInput Input(params BuildStep[] steps) =>
+        new("Mortar opener", "tester", "British", null, null, null, steps);
+
+    [Fact]
+    public void Accepts_units_buildings_and_upgrades_of_the_faction_and_sorts_by_time()
+    {
+        var (errors, clean) = BuildValidator.Validate(Input(
+            new BuildStep(60, "building", "Platoon Command Post"),
+            new BuildStep(25, "unit", "Infantry Section", 2),
+            new BuildStep(90, "upgrade", "Bren Light Machine Gun", Squad: "Infantry Section"),
+            new BuildStep(120, "upgrade", "Grenade Package")), Catalog);
+
+        Assert.Empty(errors);
+        Assert.Equal([25, 60, 90, 120], clean.Steps.Select(s => s.At));
+    }
+
+    [Fact]
+    public void Rejects_names_the_faction_does_not_have()
+    {
+        var (errors, _) = BuildValidator.Validate(Input(
+            new BuildStep(25, "unit", "Panzergrenadier Squad"),
+            new BuildStep(30, "upgrade", "Thompson Submachine Gun Package", Squad: "Infantry Section"),
+            new BuildStep(40, "building", "Panzerarmee Kommand")), Catalog);
+
+        Assert.Equal(3, errors.Count);
+    }
+
+    [Fact]
+    public void A_battlegroup_removes_the_units_only_another_one_gives()
+    {
+        var mortar = new BuildStep(60, "unit", "ML 4.2-inch Heavy Mortar Team");
+        Assert.Empty(BuildValidator.Validate(Input(mortar) with { Battlegroup = "indian artillery battlegroup" }, Catalog).Errors);
+        Assert.Single(BuildValidator.Validate(Input(mortar) with { Battlegroup = "Polish Cavalry" }, Catalog).Errors);
+        Assert.Single(BuildValidator.Validate(Input(mortar) with { Battlegroup = "Kriegsmarine" }, Catalog).Errors);
+    }
+
+    [Fact]
+    public void Checks_sizes_and_strips_control_characters()
+    {
+        var (errors, clean) = BuildValidator.Validate(
+            Input(new BuildStep(4000, "unit", "Infantry Section", 11)) with { Title = "  A\u0007B\u0000C  ", Author = "" }, Catalog);
+
+        Assert.Equal("ABC", clean.Title);
+        Assert.Contains(errors, e => e.Contains("author"));
+        // Size errors stop before the per-step checks.
+        Assert.DoesNotContain(errors, e => e.Contains("60:00"));
+        var stepErrors = BuildValidator.Validate(Input(new BuildStep(4000, "unit", "Infantry Section", 11)), Catalog).Errors;
+        Assert.Contains(stepErrors, e => e.Contains("60:00"));
+        Assert.Contains(stepErrors, e => e.Contains("quantity"));
+    }
+
+    [Fact]
+    public void Choices_use_the_fixed_signals_and_cannot_nest()
+    {
+        var choice = new BuildStep(90, "choice", "Choice", Options:
+        [
+            new BuildOption("lightVehicles", null, "upgrade", "Bren Light Machine Gun", Squad: "Infantry Section"),
+            new BuildOption("whenItRains", "Wehrmacht", "unit", "Infantry Section"),
+            new BuildOption("otherwise", null, "choice", "Choice"),
+        ]);
+        var errors = BuildValidator.Validate(Input(choice), Catalog).Errors;
+
+        Assert.Contains(errors, e => e.Contains("whenItRains"));
+        Assert.Contains(errors, e => e.Contains("cannot hold another choice"));
+        Assert.Equal(2, errors.Count);
+    }
+}
+
+public sealed class TextStepTests
+{
+    private static BuildInput Input(params BuildStep[] steps) =>
+        new("Text opener", "tester", "British", null, null, null, steps);
+
+    [Fact]
+    public void A_text_step_is_kept_cleaned_and_a_choice_can_answer_with_text()
+    {
+        var (errors, clean) = BuildValidator.Validate(Input(
+            new BuildStep(10, "note", "  Scout the left\u0007 flank  "),
+            new BuildStep(90, "choice", "Choice", Options:
+            [
+                new BuildOption("lightVehicles", "Wehrmacht", "note", " Push the\u0000 center "),
+                new BuildOption("otherwise", null, "unit", "Infantry Section"),
+            ])), BuildValidatorTests.Catalog);
+
+        Assert.Empty(errors);
+        Assert.Equal("Scout the left flank", clean.Steps[0].Name);
+        Assert.Equal("Push the center", clean.Steps[1].Options![0].Name);
+    }
+
+    [Fact]
+    public void A_text_step_needs_1_to_140_characters_and_a_choice_needs_a_condition()
+    {
+        var errors = BuildValidator.Validate(Input(
+            new BuildStep(10, "note", "   "),
+            new BuildStep(20, "note", new string('a', BuildValidator.MaxNoteLength + 1)),
+            new BuildStep(30, "choice", "Choice", Options: [new BuildOption(null!, null, "note", "Hold")])), BuildValidatorTests.Catalog).Errors;
+
+        Assert.Equal(3, errors.Count);
+        Assert.Equal(2, errors.Count(e => e.Contains("text step")));
+        Assert.Contains(errors, e => e.Contains("unknown condition"));
+    }
+}
+
+/// <summary>The rules every build store keeps; runs on SQLite always, and on Firestore when an emulator is given.</summary>
+public abstract class BuildStoreContract
+{
+    protected abstract IBuildStore NewStore();
+
+    protected static readonly DateTimeOffset Now = new(2026, 11, 19, 12, 0, 0, TimeSpan.Zero);
+
+    protected static BuildInput Input(string title = "Mortar opener", string? vs = "Wehrmacht") =>
+        new(title, "tester", "British", null, vs, null, [new BuildStep(25, "unit", "Infantry Section", 2)]);
+
+    [SkippableFact]
+    public void Only_the_edit_token_changes_or_deletes_a_build()
+    {
+        var store = NewStore();
+        var (build, token) = store.Create(Input(), Now);
+
+        Assert.Equal(ChangeResult.Forbidden, store.Update(build.Id, null, Input("hijacked"), Now));
+        Assert.Equal(ChangeResult.Forbidden, store.Update(build.Id, token + "x", Input("hijacked"), Now));
+        Assert.Equal(ChangeResult.Done, store.Update(build.Id, token, Input("v2"), Now.AddMinutes(1)));
+        Assert.Equal("v2", store.Get(build.Id)!.Title);
+        Assert.Equal(ChangeResult.NotFound, store.Delete("missing", token));
+        Assert.Equal(ChangeResult.Done, store.Delete(build.Id, token));
+        Assert.Null(store.Get(build.Id));
+    }
+
+    [SkippableFact]
+    public void Filters_and_hides_after_enough_reports_but_never_base_builds()
+    {
+        var store = NewStore();
+        var (build, _) = store.Create(Input(), Now);
+        store.UpsertBase("indian-artillery-1v1", Input("Base build", vs: null), Now);
+
+        Assert.Equal(2, store.List("British", null, "Wehrmacht").Count);
+        // A build for any opponent matches every opponent filter; one made against Wehrmacht does not match DAK.
+        Assert.True(Assert.Single(store.List("British", null, "AfrikaKorps")).IsBase);
+        Assert.Empty(store.List("Americans", null, null));
+
+        for (var i = 0; i < BuildStore.HideAtReports; i++)
+            store.Report(build.Id);
+        var listed = store.List(null, null, null);
+        Assert.DoesNotContain(listed, b => b.Id == build.Id);
+        Assert.Contains(listed, b => b.IsBase);
+    }
+
+    [SkippableFact]
+    public void A_base_build_is_updated_from_its_file_not_duplicated()
+    {
+        var store = NewStore();
+        store.UpsertBase("indian-artillery-1v1", Input("First"), Now);
+        store.UpsertBase("indian-artillery-1v1", Input("Second"), Now.AddDays(1));
+
+        var build = Assert.Single(store.List(null, null, null));
+        Assert.Equal("Second", build.Title);
+        Assert.Equal(ChangeResult.Forbidden, store.Update(build.Id, "anything", Input("hijacked"), Now));
+    }
+
+    [SkippableFact]
+    public void The_late_game_loop_is_saved_changed_and_cleared()
+    {
+        var store = NewStore();
+        var (build, token) = store.Create(Input() with { Loop = new BuildLoop(1200, 180) }, Now);
+        Assert.Equal(new BuildLoop(1200, 180), store.Get(build.Id)!.Loop);
+
+        store.Update(build.Id, token, Input() with { Loop = new BuildLoop(900, 240) }, Now);
+        Assert.Equal(new BuildLoop(900, 240), store.Get(build.Id)!.Loop);
+
+        store.Update(build.Id, token, Input(), Now);
+        Assert.Null(store.Get(build.Id)!.Loop);
+
+        // A base build whose file only changed the loop is updated too.
+        store.UpsertBase("late", Input("Late", vs: null), Now);
+        store.UpsertBase("late", Input("Late", vs: null) with { Loop = new BuildLoop(1200, 180) }, Now.AddDays(1));
+        var based = Assert.Single(store.List(null, null, null), b => b.IsBase);
+        Assert.Equal((new BuildLoop(1200, 180), Now.AddDays(1)), (based.Loop, based.UpdatedAt));
+    }
+
+    [SkippableFact]
+    public void A_visitor_likes_once_and_can_take_it_back()
+    {
+        var store = NewStore();
+        var (build, _) = store.Create(Input(), Now);
+
+        Assert.Equal(LikeResult.Done, store.Like(build.Id, "visitor-aaaaaaaaaaaa", "10.0.0.1", Now));
+        Assert.Equal(LikeResult.Done, store.Like(build.Id, "visitor-aaaaaaaaaaaa", "10.0.0.1", Now));
+        Assert.Equal((true, 1), store.LikeState(build.Id, "visitor-aaaaaaaaaaaa"));
+        Assert.Equal(1, store.Get(build.Id)!.Likes);
+
+        Assert.True(store.Unlike(build.Id, "visitor-aaaaaaaaaaaa"));
+        Assert.Equal((false, 0), store.LikeState(build.Id, "visitor-aaaaaaaaaaaa"));
+        Assert.Equal(LikeResult.NotFound, store.Like("missing", "visitor-aaaaaaaaaaaa", "10.0.0.1", Now));
+        Assert.False(store.Unlike("missing", "visitor-aaaaaaaaaaaa"));
+    }
+
+    [SkippableFact]
+    public void One_network_counts_a_few_likes_per_build_not_one_per_cleared_browser()
+    {
+        var store = NewStore();
+        var (build, _) = store.Create(Input(), Now);
+
+        for (var i = 0; i < BuildStore.MaxLikesPerNetwork; i++)
+            Assert.Equal(LikeResult.Done, store.Like(build.Id, $"visitor-{i:D12}", "10.0.0.1", Now));
+        Assert.Equal(LikeResult.TooManyFromNetwork, store.Like(build.Id, "visitor-next00000000", "10.0.0.1", Now));
+        Assert.Equal(LikeResult.Done, store.Like(build.Id, "visitor-next00000000", "10.0.0.2", Now));
+        Assert.Equal(BuildStore.MaxLikesPerNetwork + 1, store.Get(build.Id)!.Likes);
+    }
+
+    [SkippableFact]
+    public void The_most_liked_come_first_then_base_builds_and_newest_sort_ignores_likes()
+    {
+        var store = NewStore();
+        store.UpsertBase("indian-artillery-1v1", Input("Base build", vs: null), Now);
+        var (older, _) = store.Create(Input("Older"), Now.AddMinutes(1));
+        store.Create(Input("Newer"), Now.AddMinutes(2));
+        store.Like(older.Id, "visitor-aaaaaaaaaaaa", "10.0.0.1", Now);
+
+        Assert.Equal(["Older", "Base build", "Newer"], store.List(null, null, null).Select(b => b.Title));
+        Assert.Equal(["Newer", "Older", "Base build"], store.List(null, null, null, BuildSort.New).Select(b => b.Title));
+    }
+
+    [SkippableFact]
+    public void Contact_messages_are_kept_newest_first_with_or_without_a_contact()
+    {
+        var store = NewStore();
+        store.SaveContact(new ContactMessage("c1first", "problem", "The alarm stops at 20:00.", null, Now));
+        store.SaveContact(new ContactMessage("c2second", "suggestion", "Add a USF 2v2 build.", "someone#1234", Now.AddMinutes(5)));
+
+        var messages = store.ListContacts();
+        Assert.Equal(["c2second", "c1first"], messages.Select(m => m.Id));
+        Assert.Equal(("suggestion", "someone#1234", Now.AddMinutes(5)), (messages[0].Kind, messages[0].Contact, messages[0].CreatedAt));
+        Assert.Null(messages[1].Contact);
+    }
+
+    [SkippableFact]
+    public void Accounts_have_unique_usernames_in_any_case_and_keep_the_profile()
+    {
+        var store = NewStore();
+        var account = store.CreateAccount("Frodo_eric", "hash-1", "frodoeric", 1373102, Now)!;
+
+        Assert.Null(store.CreateAccount("frodo_ERIC", "hash-2", "someone", null, Now));
+        var found = store.FindAccount("FRODO_eric")!.Value;
+        Assert.Equal((account.Id, "Frodo_eric", "frodoeric", (long?)1373102, "hash-1"),
+            (found.Account.Id, found.Account.Username, found.Account.Nickname, found.Account.ProfileId, found.PasswordHash));
+        Assert.Equal("https://coh3stats.com/players/1373102/frodoeric", store.GetAccount(account.Id)!.Coh3StatsUrl);
+        Assert.Null(store.FindAccount("nobody"));
+        Assert.Null(store.GetAccount("missing"));
+
+        store.SetPassword(account.Id, "hash-3");
+        Assert.Equal("hash-3", store.FindAccount("frodo_eric")!.Value.PasswordHash);
+    }
+
+    [SkippableFact]
+    public void Sessions_last_until_they_expire_or_end()
+    {
+        var store = NewStore();
+        var account = store.CreateAccount("player1", "hash", "Player", null, Now)!;
+        var live = StoreKeys.Hash("token-live");
+        var old = StoreKeys.Hash("token-old");
+        store.CreateSession(live, account.Id, Now.AddDays(30));
+        store.CreateSession(old, account.Id, Now.AddMinutes(-1));
+
+        Assert.Equal(account.Id, store.SessionAccount(live, Now));
+        Assert.Null(store.SessionAccount(old, Now));
+        Assert.Null(store.SessionAccount(StoreKeys.Hash("never-made"), Now));
+        store.DeleteSession(live);
+        Assert.Null(store.SessionAccount(live, Now));
+    }
+
+    [SkippableFact]
+    public void An_owned_build_changes_only_for_its_account_and_follows_the_nickname()
+    {
+        var store = NewStore();
+        var owner = store.CreateAccount("owner", "hash", "Owner Nick", null, Now)!;
+        var other = store.CreateAccount("other", "hash", "Other", null, Now)!;
+        var (build, token) = store.Create(Input() with { Author = owner.Nickname }, Now, "10.0.0.1", new BuildOwner(owner.Id, owner.Username));
+
+        Assert.Equal("owner", build.OwnerUsername);
+        Assert.Equal(ChangeResult.Forbidden, store.Update(build.Id, token, Input("by token"), Now));
+        Assert.Equal(ChangeResult.Forbidden, store.Update(build.Id, null, Input("by other"), Now, other.Id));
+        Assert.Equal(ChangeResult.Done, store.Update(build.Id, null, Input("v2") with { Author = owner.Nickname }, Now.AddMinutes(1), owner.Id));
+        Assert.Equal(["v2"], store.BuildsBy(owner.Id).Select(b => b.Title));
+        Assert.Empty(store.BuildsBy(other.Id));
+
+        store.UpdateProfile(owner.Id, "New Nick", 42);
+        Assert.Equal(("New Nick", (long?)42), (store.GetAccount(owner.Id)!.Nickname, store.GetAccount(owner.Id)!.ProfileId));
+        Assert.Equal("New Nick", store.Get(build.Id)!.Author);
+
+        Assert.Equal(ChangeResult.Forbidden, store.Delete(build.Id, token, other.Id));
+        Assert.Equal(ChangeResult.Done, store.Delete(build.Id, null, owner.Id));
+    }
+
+    [SkippableFact]
+    public void A_build_from_before_accounts_moves_to_the_account_holding_its_token()
+    {
+        var store = NewStore();
+        var account = store.CreateAccount("claimer", "hash", "Claimer", null, Now)!;
+        var owner = new BuildOwner(account.Id, account.Username);
+        var (build, token) = store.Create(Input(), Now);
+        store.UpsertBase("base-x", Input("Base", vs: null), Now);
+        var baseBuild = store.List(null, null, null).Single(b => b.IsBase);
+
+        Assert.False(store.Claim(build.Id, token + "x", owner, "Claimer"));
+        Assert.True(store.Claim(build.Id, token, owner, "Claimer"));
+        Assert.False(store.Claim(build.Id, token, owner, "Claimer"));
+        Assert.False(store.Claim(baseBuild.Id, token, owner, "Claimer"));
+        Assert.Equal(("claimer", "Claimer"), (store.Get(build.Id)!.OwnerUsername, store.Get(build.Id)!.Author));
+        // The token no longer changes it; the account does.
+        Assert.Equal(ChangeResult.Forbidden, store.Update(build.Id, token, Input("by token"), Now));
+        Assert.Equal(ChangeResult.Done, store.Update(build.Id, null, Input("mine"), Now, account.Id));
+    }
+
+    [SkippableFact]
+    public void Saved_builds_come_back_newest_saved_first_and_deleted_ones_drop_out()
+    {
+        var store = NewStore();
+        var account = store.CreateAccount("saver", "hash", "Saver", null, Now)!;
+        var (first, firstToken) = store.Create(Input("First"), Now);
+        var (second, _) = store.Create(Input("Second"), Now);
+
+        Assert.True(store.SetSaved(account.Id, first.Id, true, Now));
+        Assert.True(store.SetSaved(account.Id, second.Id, true, Now.AddMinutes(1)));
+        Assert.False(store.SetSaved(account.Id, "missing", true, Now));
+        Assert.True(store.IsSaved(account.Id, first.Id));
+        Assert.Equal(["Second", "First"], store.SavedBuilds(account.Id).Select(b => b.Title));
+
+        Assert.True(store.SetSaved(account.Id, second.Id, false, Now));
+        Assert.False(store.IsSaved(account.Id, second.Id));
+        store.Delete(first.Id, firstToken);
+        Assert.Empty(store.SavedBuilds(account.Id));
+    }
+
+    [SkippableFact]
+    public void Counts_the_builds_visitors_publish_in_all_since_a_moment_and_per_network()
+    {
+        var store = NewStore();
+        store.UpsertBase("base-1", Input("Base build", vs: null), Now.AddMinutes(-5));
+        store.Create(Input("two days ago"), Now.AddDays(-2), "10.0.0.1");
+        store.Create(Input("an hour ago"), Now.AddHours(-1), "10.0.0.1");
+        store.Create(Input("now"), Now, "10.0.0.1");
+        store.Create(Input("other network"), Now, "10.0.0.2");
+        store.Create(Input("no network"), Now);
+
+        // Base builds never count; the build from two days ago counts only in the total.
+        Assert.Equal(new CreatedCounts(5, 4, 2), store.CountCreated("10.0.0.1", Now.AddDays(-1)));
+        Assert.Equal(1, store.CountCreated("10.0.0.2", Now.AddDays(-1)).FromNetworkSince);
+        Assert.Equal(0, store.CountCreated("10.0.0.3", Now.AddDays(-1)).FromNetworkSince);
+    }
+}
+
+public sealed class AssetVersionsTests
+{
+    private static string WebRoot()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+            if (File.Exists(Path.Combine(dir.FullName, "Coh3Builds.sln")))
+                return Path.Combine(dir.FullName, "src", "Coh3Builds.Site", "wwwroot");
+        throw new DirectoryNotFoundException("Repo root not found.");
+    }
+
+    [Fact]
+    public void The_page_and_its_scripts_ask_for_each_other_with_the_version()
+    {
+        var assets = new AssetVersions(WebRoot());
+        var v = "?v=" + assets.Version;
+
+        Assert.Empty(assets.Missing);
+        Assert.Matches("^[0-9a-f]{12}$", assets.Version);
+        Assert.Contains($"src=\"app.js{v}\"", assets.For("/")!.Value.Content);
+        Assert.Contains($"href=\"styles.css{v}\"", assets.For("/index.html")!.Value.Content);
+        Assert.Contains($"from './alarm.js{v}'", assets.For("/app.js")!.Value.Content);
+        Assert.Contains($"new Worker('ticker.js{v}')", assets.For("/alarm.js")!.Value.Content);
+        Assert.Equal("text/html; charset=utf-8", assets.For("/")!.Value.ContentType);
+        Assert.Null(assets.For("/styles.css"));
+    }
+}
+
+public sealed class ReplayImportTests
+{
+    private static readonly FactionCatalog British = new("British",
+        [
+            new CatalogUnit("Infantry Section", "infantry", 280, 0, 0, 6, 26, [], null),
+            new CatalogUnit("Humber Armored Car", "vehicles", 260, 45, 0, 6, 30, [], null),
+        ],
+        ["Section Command Post", "Platoon Command Post"],
+        [new CatalogUpgrade("Grenade Package", 150, 0, 0, 40)],
+        [new CatalogBattlegroup("polish_cavalry", "Polish Cavalry", ["Infantry Section"]), new CatalogBattlegroup("indian_artillery", "Indian Artillery Battlegroup", [])]);
+
+    private static BuildOrderStep Step(double at, string kind, string name, bool unit = false) => new(at, kind, name, 1, unit);
+
+    [Fact]
+    public void A_build_order_becomes_the_editor_steps_in_time_order()
+    {
+        var order = new[]
+        {
+            Step(4, "UseAbility", "Construct Section Command Post"),
+            Step(11, "SelectBattlegroup", "polish_cavalry_uk"),
+            Step(22, "BuildSquad", "Infantry Section", unit: true),
+            Step(48, "BuildSquad", "Infantry Section", unit: true), // queued right after: same step
+            Step(107, "BuildSquad", "Infantry Section", unit: true), // much later: its own step
+            Step(158, "BuildGlobalUpgrade", "Grenade Package"),
+            Step(170, "BuildGlobalUpgrade", "Grenade Package"), // researched once
+            Step(291, "SelectBattlegroupAbility", ReplayBuildOrder.UnlockPrefix + "Strategic Targets"),
+            Step(300, "UseBattlegroupAbility", "Tulip Rocket Launchers", unit: true), // a call-in, not a catalog unit
+            Step(320, "UseAbility", "Strategic Targets"), // an ability: only in the timeline
+            Step(527, "UseAbility", "Construct Platoon Command Post"),
+            Step(550, "BuildSquad", "Humber Armored Car", unit: true),
+        };
+
+        var player = ReplayImport.ToPlayer("frodoeric", 2, "British", order, British);
+
+        Assert.Equal("Polish Cavalry", player.Battlegroup);
+        Assert.Equal(
+            ["0:04 building Section Command Post", "0:22 unit Infantry Section x2", "1:47 unit Infantry Section x1", "2:38 upgrade Grenade Package",
+             "4:51 note Unlock Strategic Targets", "5:00 note Call in Tulip Rocket Launchers", "8:47 building Platoon Command Post", "9:10 unit Humber Armored Car x1"],
+            player.Steps.Select(s => $"{s.At / 60}:{s.At % 60:D2} {s.Kind} {s.Name}{(s.Kind == "unit" ? $" x{s.Quantity}" : "")}"));
+        Assert.False(player.Truncated);
+        Assert.Equal(order.Length, player.Timeline.Count);
+        Assert.Equal(("battlegroup", "polish_cavalry_uk"), (player.Timeline[1].Kind, player.Timeline[1].Name));
+        Assert.Equal(("unlock", "Strategic Targets"), (player.Timeline[7].Kind, player.Timeline[7].Name));
+        Assert.Equal("ability", player.Timeline[9].Kind);
+    }
+
+    [Fact]
+    public void A_long_match_keeps_the_first_steps_a_build_holds()
+    {
+        var order = Enumerable.Range(0, 100).Select(i => Step(i * 60, "BuildSquad", i % 2 == 0 ? "Infantry Section" : "Humber Armored Car", unit: true)).ToList();
+
+        var player = ReplayImport.ToPlayer("p", 1, "British", order, British);
+
+        Assert.Equal(BuildValidator.MaxSteps, player.Steps.Count);
+        Assert.True(player.Truncated);
+        Assert.Equal(100, player.Timeline.Count);
+    }
+
+    [Theory]
+    [InlineData("Polish Cavalry", "Polish Cavalry")]
+    [InlineData("polish_cavalry_uk", "Polish Cavalry")]
+    [InlineData("indian_artillery", "Indian Artillery Battlegroup")]
+    [InlineData("something_else", null)]
+    public void The_battlegroup_is_found_by_name_or_technical_name(string picked, string? expected) =>
+        Assert.Equal(expected, ReplayImport.Battlegroup(British, picked));
+
+    [Fact]
+    public void Exported_blueprint_names_resolve_like_coh3_data()
+    {
+        var map = new Coh3Builds.GameData.BlueprintLookup.BlueprintNameMap("v3.0.4-1", new Dictionary<long, Coh3Builds.GameData.BlueprintLookup.BlueprintNameMap.Entry>
+        {
+            [203607] = new("Infantry Section", false),
+            [999] = new("Tulip Rocket Launchers", true),
+        });
+        var resolver = new Coh3Builds.GameData.BlueprintLookup.MapBlueprintNameResolver(Coh3Builds.GameData.BlueprintLookup.BlueprintNameMap.FromJson(map.ToJson()));
+
+        var unit = resolver.ResolveAsync("50313", 203607).Result;
+        var callIn = resolver.ResolveAsync("50313", 999).Result;
+        Assert.Equal(("Infantry Section", false, "v3.0.4-1"), (unit.Name, unit.CallsInUnit, unit.ResolvedFromPatchTag));
+        Assert.True(callIn.CallsInUnit);
+        Assert.Null(resolver.ResolveAsync("50313", 1).Result.Name);
+    }
+}
+
+public sealed class AccountTests
+{
+    [Theory]
+    [InlineData("frodoeric", true)]
+    [InlineData("Frodo_eric.2", true)]
+    [InlineData("ab", false)]
+    [InlineData("_lead", false)]
+    [InlineData("has space", false)]
+    [InlineData("slash/name", false)]
+    [InlineData("abcdefghijklmnopqrstuvwxy", false)] // 25 characters
+    public void Usernames_are_short_safe_names(string username, bool valid) => Assert.Equal(valid, AccountValidator.ValidUsername(username));
+
+    [Fact]
+    public void Registration_checks_password_nickname_and_profile_id()
+    {
+        Assert.Empty(AccountValidator.CheckRegistration(new RegisterInput("frodoeric", "a good password", " frodoeric ", 1373102), out var nickname));
+        Assert.Equal("frodoeric", nickname);
+        Assert.NotEmpty(AccountValidator.CheckRegistration(new RegisterInput("frodoeric", "short", "x", null), out _));
+        Assert.NotEmpty(AccountValidator.CheckRegistration(new RegisterInput("frodoeric", "FRODOERIC", "x", null), out _));
+        Assert.NotEmpty(AccountValidator.CheckRegistration(new RegisterInput("frodoeric", "a good password", "\u0007", null), out _));
+        Assert.NotEmpty(AccountValidator.CheckRegistration(new RegisterInput("frodoeric", "a good password", "x", -5), out _));
+        Assert.NotEmpty(AccountValidator.CheckRegistration(new RegisterInput("frodoeric", "a good password", new string('n', 33), null), out _));
+    }
+
+    [Fact]
+    public void Passwords_are_kept_only_as_salted_hashes()
+    {
+        var hash = Passwords.Hash("a good password");
+        Assert.DoesNotContain("a good password", hash);
+        Assert.NotEqual(hash, Passwords.Hash("a good password"));
+        Assert.True(Passwords.Verify(hash, "a good password"));
+        Assert.False(Passwords.Verify(hash, "a good passworD"));
+        Assert.False(Passwords.Verify(null, "not a real password"));
+    }
+}
+
+public sealed class EdgeProxyTests
+{
+    private static readonly System.Net.IPAddress Cloudflare = System.Net.IPAddress.Parse("162.158.10.20");
+    private static readonly System.Net.IPAddress CloudflareV6 = System.Net.IPAddress.Parse("2a06:98c0:3600::103");
+    private static readonly System.Net.IPAddress Elsewhere = System.Net.IPAddress.Parse("203.0.113.9");
+
+    [Fact]
+    public void The_visitor_address_comes_from_the_worker_of_this_zone_through_Cloudflare()
+    {
+        Assert.Equal("198.51.100.7", EdgeProxy.ClientAddress("coh3builds.com", Cloudflare, "coh3builds.com", "198.51.100.7")?.ToString());
+        Assert.Equal("2001:db8::5", EdgeProxy.ClientAddress("coh3builds.com", CloudflareV6, "COH3BUILDS.COM", "2001:db8::5")?.ToString());
+    }
+
+    [Theory]
+    [InlineData("other-zone.com", "198.51.100.7")] // someone else's Worker
+    [InlineData(null, "198.51.100.7")] // no Worker at all
+    [InlineData("coh3builds.com", "not an address")]
+    [InlineData("coh3builds.com", null)]
+    public void Anything_else_through_Cloudflare_is_not_believed(string? cfWorker, string? clientIp) =>
+        Assert.Null(EdgeProxy.ClientAddress("coh3builds.com", Cloudflare, cfWorker, clientIp));
+
+    [Fact]
+    public void Both_headers_sent_straight_to_run_app_are_not_believed() =>
+        Assert.Null(EdgeProxy.ClientAddress("coh3builds.com", Elsewhere, "coh3builds.com", "198.51.100.7"));
+
+    [Fact]
+    public void Without_a_zone_configured_nothing_is_believed() =>
+        Assert.Null(EdgeProxy.ClientAddress(null, Cloudflare, "coh3builds.com", "198.51.100.7"));
+}
+
+public sealed class CreateGuardTests : IDisposable
+{
+    private static readonly DateTimeOffset Now = new(2026, 11, 29, 12, 0, 0, TimeSpan.Zero);
+    private readonly string _path = Path.Combine(Path.GetTempPath(), $"build-site-guard-{Guid.NewGuid():N}.db");
+
+    private static BuildInput Input(string title = "Opener") =>
+        new(title, "tester", "British", null, null, null, [new BuildStep(25, "unit", "Infantry Section", 1)]);
+
+    private CreateGuard Guard(CreateLimits limits) => new(new BuildStore(_path), limits);
+
+    private static async Task<CreateVerdict> Publish(CreateGuard guard, string network, DateTimeOffset when) =>
+        (await guard.TryCreateAsync(Input(), network, when, CancellationToken.None)).Verdict;
+
+    [Fact]
+    public async Task One_network_publishes_a_few_builds_a_day_and_others_still_can()
+    {
+        var guard = Guard(new CreateLimits(PerNetworkPerDay: 2, PerDay: 100, MaxBuilds: 100));
+
+        Assert.Equal(CreateVerdict.Allowed, await Publish(guard, "10.0.0.1", Now));
+        Assert.Equal(CreateVerdict.Allowed, await Publish(guard, "10.0.0.1", Now.AddMinutes(1)));
+        Assert.Equal(CreateVerdict.NetworkDailyLimit, await Publish(guard, "10.0.0.1", Now.AddMinutes(2)));
+        Assert.Equal(CreateVerdict.Allowed, await Publish(guard, "10.0.0.2", Now.AddMinutes(2)));
+        // A day later the first network can publish again.
+        Assert.Equal(CreateVerdict.Allowed, await Publish(guard, "10.0.0.1", Now.AddDays(1).AddMinutes(1)));
+    }
+
+    [Fact]
+    public async Task The_site_takes_a_limited_number_of_new_builds_a_day_from_all_networks()
+    {
+        var guard = Guard(new CreateLimits(PerNetworkPerDay: 10, PerDay: 3, MaxBuilds: 100));
+        for (var i = 1; i <= 3; i++)
+            Assert.Equal(CreateVerdict.Allowed, await Publish(guard, $"10.0.0.{i}", Now));
+
+        Assert.Equal(CreateVerdict.SiteDailyLimit, await Publish(guard, "10.0.0.9", Now.AddMinutes(1)));
+        Assert.Equal(CreateVerdict.Allowed, await Publish(guard, "10.0.0.9", Now.AddDays(1).AddMinutes(1)));
+    }
+
+    [Fact]
+    public async Task A_full_site_takes_no_new_builds_however_old_the_others_are()
+    {
+        var guard = Guard(new CreateLimits(PerNetworkPerDay: 10, PerDay: 10, MaxBuilds: 2));
+        Assert.Equal(CreateVerdict.Allowed, await Publish(guard, "10.0.0.1", Now.AddDays(-30)));
+        Assert.Equal(CreateVerdict.Allowed, await Publish(guard, "10.0.0.2", Now.AddDays(-20)));
+
+        Assert.Equal(CreateVerdict.SiteFull, await Publish(guard, "10.0.0.3", Now));
+    }
+
+    [Fact]
+    public async Task Builds_sent_at_the_same_moment_cannot_pass_the_limit_together()
+    {
+        var guard = Guard(new CreateLimits(PerNetworkPerDay: 5, PerDay: 100, MaxBuilds: 100));
+
+        var verdicts = await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => Task.Run(() => Publish(guard, "10.0.0.1", Now))));
+
+        Assert.Equal(5, verdicts.Count(v => v == CreateVerdict.Allowed));
+        Assert.Equal(15, verdicts.Count(v => v == CreateVerdict.NetworkDailyLimit));
+    }
+
+    [Theory]
+    [InlineData("203.0.113.7", "203.0.113.7")]
+    [InlineData("::ffff:203.0.113.7", "203.0.113.7")]
+    [InlineData("2001:db8:1234:5678:aaaa:bbbb:cccc:dddd", "2001:db8:1234:5678::/64")]
+    [InlineData("2001:db8:1234:5678::1", "2001:db8:1234:5678::/64")]
+    public void A_network_is_the_address_or_its_IPv6_64(string address, string network) =>
+        Assert.Equal(network, Networks.Of(System.Net.IPAddress.Parse(address)));
+
+    [Fact]
+    public void No_address_is_one_network() => Assert.Equal("unknown", Networks.Of(null));
+
+    public void Dispose()
+    {
+        if (File.Exists(_path))
+            File.Delete(_path);
+    }
+}
+
+public sealed class BuildStoreTests : BuildStoreContract, IDisposable
+{
+    private readonly string _path = Path.Combine(Path.GetTempPath(), $"build-site-test-{Guid.NewGuid():N}.db");
+
+    protected override IBuildStore NewStore() => new BuildStore(_path);
+
+    [Fact]
+    public void Likes_keep_no_visitor_id_or_address_in_the_clear_and_go_with_the_build()
+    {
+        var store = (BuildStore)NewStore();
+        var (build, token) = store.Create(Input(), Now);
+        store.Like(build.Id, "visitor-aaaaaaaaaaaa", "10.0.0.1", Now);
+
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        var raw = File.ReadAllText(_path, System.Text.Encoding.Latin1);
+        Assert.DoesNotContain("visitor-aaaaaaaaaaaa", raw);
+        Assert.DoesNotContain("10.0.0.1", raw);
+
+        Assert.Equal(ChangeResult.Done, store.Delete(build.Id, token));
+        using var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_path};Pooling=False");
+        connection.Open();
+        using var count = connection.CreateCommand();
+        count.CommandText = "SELECT COUNT(*) FROM likes";
+        Assert.Equal(0L, count.ExecuteScalar());
+    }
+
+    [Fact]
+    public void A_database_from_before_the_loop_gets_the_column_and_keeps_its_builds()
+    {
+        using (var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_path};Pooling=False"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                CREATE TABLE builds (id TEXT PRIMARY KEY, title TEXT NOT NULL, author TEXT NOT NULL, faction TEXT NOT NULL,
+                    battlegroup TEXT NULL, vs_faction TEXT NULL, notes TEXT NULL, steps TEXT NOT NULL, is_base INTEGER NOT NULL DEFAULT 0,
+                    seed_key TEXT NULL UNIQUE, edit_token_hash TEXT NULL, reports INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+                INSERT INTO builds (id, title, author, faction, steps, created_at, updated_at)
+                VALUES ('old1', 'Old build', 'tester', 'British', '[{"at":25,"kind":"unit","name":"Infantry Section","quantity":1}]',
+                    '2026-11-01T00:00:00.0000000+00:00', '2026-11-01T00:00:00.0000000+00:00');
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        var store = NewStore();
+
+        var old = store.Get("old1")!;
+        Assert.Equal(("Old build", null), (old.Title, old.Loop));
+        var (build, _) = store.Create(Input() with { Loop = new BuildLoop(1200, 180) }, Now);
+        Assert.Equal(new BuildLoop(1200, 180), store.Get(build.Id)!.Loop);
+    }
+
+    public void Dispose()
+    {
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        File.Delete(_path);
+    }
+}
+
+/// <summary>
+/// The same rules on Firestore. Needs the emulator: run it (see CLAUDE.md "Hospedagem") and set
+/// FIRESTORE_EMULATOR_HOST=localhost:8085; skipped otherwise. Each test uses its own collection.
+/// </summary>
+public sealed class FirestoreBuildStoreTests : BuildStoreContract
+{
+    private static readonly string? Emulator = Environment.GetEnvironmentVariable("FIRESTORE_EMULATOR_HOST");
+    private readonly string _prefix = "t" + Guid.NewGuid().ToString("N")[..12];
+
+    protected override IBuildStore NewStore()
+    {
+        Skip.If(string.IsNullOrEmpty(Emulator), "Set FIRESTORE_EMULATOR_HOST to a running Firestore emulator.");
+        var db = new Google.Cloud.Firestore.FirestoreDbBuilder
+        {
+            ProjectId = "coh3-builds-test",
+            EmulatorDetection = Google.Api.Gax.EmulatorDetection.EmulatorOnly,
+        }.Build();
+        return new FirestoreBuildStore(db, new byte[32], _prefix);
+    }
+
+    [SkippableFact]
+    public void Cleared_fields_round_trip_and_bad_ids_never_reach_the_database()
+    {
+        var store = NewStore();
+        var steps = Enumerable.Range(0, 60).Select(i => new BuildStep(i * 10, "note", new string('x', 140))).ToList();
+        var (build, token) = store.Create(new BuildInput("Long", "tester", "British", "Indian Artillery", "Wehrmacht", "some notes", steps), Now);
+
+        Assert.Equal(60, store.Get(build.Id)!.Steps.Count);
+        Assert.Equal(ChangeResult.Done, store.Update(build.Id, token, Input("Short", vs: null), Now.AddMinutes(1)));
+        var updated = store.Get(build.Id)!;
+        Assert.Single(updated.Steps);
+        Assert.Equal((null, null, null), (updated.Notes, updated.Battlegroup, updated.VsFaction));
+        Assert.Equal(Now.AddMinutes(1), updated.UpdatedAt);
+        Assert.Null(store.Get("../builds"));
+        Assert.Equal(LikeResult.NotFound, store.Like("a/b", "visitor-aaaaaaaaaaaa", "10.0.0.1", Now));
+    }
+
+    [SkippableFact]
+    public void Deleting_a_build_takes_its_likes_and_a_new_like_finds_nothing()
+    {
+        var store = NewStore();
+        var (build, token) = store.Create(Input(), Now);
+        store.Like(build.Id, "visitor-aaaaaaaaaaaa", "10.0.0.1", Now);
+        store.Like(build.Id, "visitor-bbbbbbbbbbbb", "10.0.0.2", Now);
+
+        Assert.Equal(ChangeResult.Done, store.Delete(build.Id, token));
+        Assert.Equal(LikeResult.NotFound, store.Like(build.Id, "visitor-cccccccccccc", "10.0.0.3", Now));
+        Assert.Equal((false, 0), store.LikeState(build.Id, "visitor-aaaaaaaaaaaa"));
+    }
+}
+
+public sealed class ContactValidatorTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 11, 29, 20, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public void A_good_message_is_trimmed_and_an_empty_contact_becomes_null()
+    {
+        var (errors, message) = ContactValidator.Validate(new ContactInput("suggestion", "  Add a DAK 2v2 build please.\nThanks!  ", "   "), Now);
+
+        Assert.Empty(errors);
+        Assert.Equal(("suggestion", "Add a DAK 2v2 build please.\nThanks!", null, Now), (message!.Kind, message.Message, message.Contact, message.CreatedAt));
+    }
+
+    [Theory]
+    [InlineData("spam", "A long enough message.", null, "about")]
+    [InlineData("other", "short", null, "10 to 2000")]
+    [InlineData("other", "Hidden \u0007 bell inside.", null, "not allowed")]
+    [InlineData("other", "A long enough message.", "line\nbreak", "not allowed")]
+    public void Bad_input_is_refused_with_a_reason(string kind, string text, string? contact, string reason)
+    {
+        var (errors, message) = ContactValidator.Validate(new ContactInput(kind, text, contact), Now);
+
+        Assert.Null(message);
+        Assert.Contains(errors, e => e.Contains(reason));
+    }
+
+    [Fact]
+    public void Limits_and_the_bot_trap()
+    {
+        Assert.NotEmpty(ContactValidator.Validate(new ContactInput("other", new string('x', ContactValidator.MaxMessage + 1), null), Now).Errors);
+        Assert.NotEmpty(ContactValidator.Validate(new ContactInput("other", "A long enough message.", new string('x', ContactValidator.MaxContact + 1)), Now).Errors);
+        Assert.True(ContactValidator.IsBot(new ContactInput("other", "A long enough message.", null, "http://spam.example")));
+        Assert.False(ContactValidator.IsBot(new ContactInput("other", "A long enough message.", null)));
+    }
+}
+
+public sealed class LikeKeyTests
+{
+    [Fact]
+    public void A_key_with_a_bom_and_line_break_around_it_still_parses()
+    {
+        var key = Convert.ToBase64String(Enumerable.Range(0, 32).Select(i => (byte)i).ToArray());
+
+        Assert.Equal(32, StoreKeys.ParseLikeKey("\uFEFF" + key + "\r\n")!.Length);
+        Assert.Null(StoreKeys.ParseLikeKey(""));
+        Assert.Throws<InvalidOperationException>(() => StoreKeys.ParseLikeKey(Convert.ToBase64String(new byte[16])));
+    }
+}
+
+public sealed class LoopTests
+{
+    private static BuildInput Input(BuildLoop? loop) =>
+        new("Late game", "tester", "British", null, null, null,
+        [
+            new BuildStep(25, "unit", "Infantry Section"),
+            new BuildStep(1200, "unit", "ML 4.2-inch Heavy Mortar Team"),
+            new BuildStep(1290, "note", "Spend munitions on upgrades"),
+        ], loop);
+
+    [Fact]
+    public void A_loop_repeats_the_steps_from_its_start_that_fit_in_one_round()
+    {
+        Assert.Empty(BuildValidator.Validate(Input(new BuildLoop(1200, 180)), BuildValidatorTests.Catalog).Errors);
+        Assert.Empty(BuildValidator.Validate(Input(null), BuildValidatorTests.Catalog).Errors);
+    }
+
+    [Theory]
+    [InlineData(1200, 20, "every 0:30 to 15:00")]
+    [InlineData(1200, 901, "every 0:30 to 15:00")]
+    [InlineData(1300, 180, "no step at or after 21:40")]
+    [InlineData(1200, 90, "(20:00 to 21:30) must fit in one round of 1:30")]
+    [InlineData(4000, 180, "between 0:00 and 60:00")]
+    public void A_loop_that_could_not_play_is_refused(int from, int every, string error)
+    {
+        var errors = BuildValidator.Validate(Input(new BuildLoop(from, every)), BuildValidatorTests.Catalog).Errors;
+
+        Assert.Contains(errors, e => e.Contains(error));
+    }
+}
+
+public sealed class BaseBuildsTests
+{
+    [Fact]
+    public void Reads_the_loop_and_text_steps()
+    {
+        var input = BaseBuilds.Read(JsonNode.Parse("""
+            { "title": "Late", "myFaction": "British", "loop": { "from": "20:00", "every": "3:00" },
+              "steps": [ { "at": "20:00", "unitName": "Check CP for a call-in", "unitNamePt": "Confira os pontos de comando", "kind": "note" } ] }
+            """)!);
+
+        Assert.Equal(new BuildLoop(1200, 180), input.Loop);
+        var step = Assert.Single(input.Steps);
+        Assert.Equal(("note", "Confira os pontos de comando"), (step.Kind, step.NamePt));
+    }
+
+    [Fact]
+    public void The_Portuguese_text_is_kept_only_on_text_steps_and_has_the_same_limit()
+    {
+        var input = new BuildInput("Text test", "me", "British", null, null, null,
+        [
+            new BuildStep(10, "note", "Scout left", NamePt: "  Explore a esquerda  "),
+            new BuildStep(20, "unit", "Infantry Section", NamePt: "ignored"),
+            new BuildStep(30, "choice", "Choice", Options: [new BuildOption("otherwise", null, "note", "Save it", NamePt: "Guarde")]),
+        ]);
+
+        var (errors, clean) = BuildValidator.Validate(input, null);
+
+        Assert.Empty(errors);
+        Assert.Equal(["Explore a esquerda", null, null], clean.Steps.Select(s => s.NamePt));
+        Assert.Equal("Guarde", clean.Steps[2].Options![0].NamePt);
+
+        var tooLong = input with { Steps = [new BuildStep(10, "note", "Scout left", NamePt: new string('a', BuildValidator.MaxNoteLength + 1))] };
+        Assert.Contains(BuildValidator.Validate(tooLong, null).Errors, e => e.Contains("Portuguese"));
+    }
+
+    [Fact]
+    public void Reads_the_alarm_builds_format()
+    {
+        var input = BaseBuilds.Read(JsonNode.Parse("""
+            {
+              "title": "Indian Artillery 1v1", "myFaction": "British", "battlegroup": "Indian Artillery Battlegroup", "notes": "Community build.",
+              "steps": [
+                { "at": "0:04", "unitName": "Section Command Post", "kind": "building" },
+                { "at": "0:25", "unitName": "Infantry Section", "quantity": 2 },
+                { "at": "6:20", "unitName": "Thompson Submachine Gun Package", "kind": "upgrade", "squad": "Gurkha Rifles Section" },
+                { "at": "1:30", "unitName": "Choice", "kind": "choice", "options": [
+                  { "vsFaction": "Wehrmacht", "if": "earlyMachineGun", "unitName": "Dingo Light Scout Car", "quantity": 1 } ] }
+              ]
+            }
+            """)!);
+
+        Assert.Equal(("British", "Indian Artillery Battlegroup", "community"), (input.Faction, input.Battlegroup, input.Author));
+        Assert.Equal([4, 25, 380, 90], input.Steps.Select(s => s.At));
+        Assert.Equal(["building", "unit", "upgrade", "choice"], input.Steps.Select(s => s.Kind));
+        Assert.Equal(2, input.Steps[1].Quantity);
+        Assert.Equal("Gurkha Rifles Section", input.Steps[2].Squad);
+        var option = Assert.Single(input.Steps[3].Options!);
+        Assert.Equal(("earlyMachineGun", "Wehrmacht", "unit", "Dingo Light Scout Car"), (option.If, option.VsFaction, option.Kind, option.Name));
+    }
+}

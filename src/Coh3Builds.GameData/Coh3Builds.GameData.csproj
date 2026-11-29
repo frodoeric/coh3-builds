@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Game data for the build site: coh3-data blueprint index and catalogs, portraits from the local game
+       install (UI.sga / RRTEX), and the replay reader's JSON with the per-player build order. -->
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BCnEncoder.Net" Version="2.1.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Coh3Builds.GameData.Tests" />
+  </ItemGroup>
+
+</Project>

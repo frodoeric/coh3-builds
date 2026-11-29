@@ -1,0 +1,29 @@
+{
+  "afrika_korps": {
+    "battlegroups": {
+      "kriegsmarine": {
+        "kriegsmarine_ak": {
+          "upgrade_bag": {
+            "cost_to_player": { "manpower": 0.0, "popcap": 0.0 },
+            "ui_info": {
+              "screen_name": { "locstring": { "name": "screen_name", "value": "700001" } },
+              "screen_name_short": { "locstring": { "name": "screen_name_short", "value": "0" } }
+            }
+          },
+          "pbgid": 4001.0,
+          "parent_pbg": { "instance_reference": "upgrade/afrika_korps/battlegroups/kriegsmarine/kriegsmarine_ak" }
+        },
+        "kriegsmarine_infantry_ak": {
+          "ability_bag": {
+            "cost_to_player": { "manpower": 280.0, "popcap": 6.0 },
+            "ui_info": {
+              "screen_name": { "locstring": { "name": "screen_name", "value": "700002" } }
+            }
+          },
+          "pbgid": 4002.0,
+          "parent_pbg": { "instance_reference": "abilities/races/afrika_korps/battlegroups/kriegsmarine/kriegsmarine_infantry_ak" }
+        }
+      }
+    }
+  }
+}

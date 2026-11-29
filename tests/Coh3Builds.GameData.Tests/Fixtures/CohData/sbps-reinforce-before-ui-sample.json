@@ -1,0 +1,52 @@
+{
+  "races": {
+    "afrika_korps": {
+      "infantry": {
+        "panzergrenadier_ak": {
+          "extensions": [
+            {
+              "squadexts": {
+                "template_reference": { "name": "squadexts", "value": "sbpextensions\\squad_reinforce_ext" },
+                "ui_info": {
+                  "screen_name": { "locstring": { "name": "screen_name", "value": "600001" } }
+                }
+              }
+            },
+            {
+              "squadexts": {
+                "template_reference": { "name": "squadexts", "value": "sbpextensions\\squad_ui_ext" },
+                "race_list": [
+                  {
+                    "race_data": {
+                      "info": {
+                        "screen_name": { "locstring": { "name": "screen_name", "value": "600002" } }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "squadexts": {
+                "template_reference": { "name": "squadexts", "value": "sbpextensions\\squad_veterancy_ext" },
+                "race_list": [
+                  {
+                    "race_data": {
+                      "info": {
+                        "veterancy_rank_info": [
+                          { "veterancy_rank": { "screen_name": { "locstring": { "name": "screen_name", "value": "600003" } } } }
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "pbgid": 3001.0,
+          "parent_pbg": { "instance_reference": "sbps/races/afrika_korps/infantry/panzergrenadier_ak" }
+        }
+      }
+    }
+  }
+}

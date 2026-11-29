@@ -1,0 +1,12 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "coh3-build-site",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": ["run", "--project", "src/Coh3Builds.Site"],
+      "port": 5180,
+      "url": "http://127.0.0.1:5180"
+    }
+  ]
+}

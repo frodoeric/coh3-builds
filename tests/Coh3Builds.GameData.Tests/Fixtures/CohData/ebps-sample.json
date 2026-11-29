@@ -1,0 +1,17 @@
+{
+  "gameplay": {
+    "building_mg34_bunker": {
+      "extensions": [
+        {
+          "exts": {
+            "template_reference": { "name": "exts", "value": "ebpextensions\\ui_ext" },
+            "screen_name": { "locstring": { "name": "screen_name", "value": "500002" } },
+            "screen_name_short": { "locstring": { "name": "screen_name_short", "value": "0" } }
+          }
+        }
+      ],
+      "pbgid": 2001.0,
+      "parent_pbg": { "instance_reference": "ebps/gameplay/building_mg34_bunker" }
+    }
+  }
+}

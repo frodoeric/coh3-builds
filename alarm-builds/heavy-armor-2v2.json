@@ -1,0 +1,51 @@
+{
+  "title": "Heavy Armor 2v2 · a top player's four wins on 3.0.1-3.0.2",
+  "myFaction": "British",
+  "battlegroup": "Heavy Armor Battlegroup",
+  "notes": "Built from four public cohdb replays: 2v2 wins with Heavy Armor on patches 3.0.1 and 3.0.2 by a top-10 British 1v1 player (Heavy Armor 181-74 in 2v2). Times are the median of the games where the step appears. Every game opened Section Command Post, Infantry Sections and a Dingo, then a Humber and a 6-pounder; the tech after that changed with the opponent (Bishops once, Stuarts once), so it is a choice here. Battlegroup unlocks have no fixed time; the notes say when they were taken. From 28:00 a suggested loop (not from the replays) repeats every 3:00.",
+  "steps": [
+    { "at": "0:05", "unitName": "Section Command Post", "kind": "building" },
+    { "at": "0:25", "unitName": "Infantry Section", "quantity": 1 },
+    { "at": "0:45", "unitName": "Dingo Light Scout Car", "quantity": 1 },
+    { "at": "1:40", "unitName": "Infantry Section", "quantity": 1 },
+    { "at": "2:40", "unitName": "Infantry Section", "quantity": 1 },
+    { "at": "4:05", "unitName": "Platoon Command Post", "kind": "building" },
+    { "at": "5:15", "unitName": "Humber Armored Car", "quantity": 1 },
+    { "at": "6:00", "unitName": "6-pounder Anti-tank Gun Team", "quantity": 1 },
+    {
+      "at": "6:15", "unitName": "Choice", "kind": "choice",
+      "options": [
+        { "if": "entrenched", "unitName": "Unlock Bishop Self-propelled Artillery", "kind": "upgrade", "quantity": 1 },
+        { "if": "infantry", "unitName": "Unlock M3 Stuart Light Tanks", "kind": "upgrade", "quantity": 1 }
+      ]
+    },
+    {
+      "at": "7:45", "unitName": "Choice", "kind": "choice",
+      "options": [
+        { "if": "entrenched", "unitName": "Bishop Self-propelled Artillery", "quantity": 1 },
+        { "if": "infantry", "unitName": "M3 Stuart Light Tank", "quantity": 1 }
+      ]
+    },
+    { "at": "8:50", "unitName": "Command points: pick Heavy Armor. Take Rigorous Vehicle Training and Light Vehicle Withdraw and Refit.", "unitNamePt": "Pontos de comando: escolha Heavy Armor. Pegue Rigorous Vehicle Training e Light Vehicle Withdraw and Refit.", "kind": "note" },
+    { "at": "11:00", "unitName": "Infantry Training", "kind": "upgrade" },
+    { "at": "13:00", "unitName": "Company Command Post", "kind": "building" },
+    { "at": "13:30", "unitName": "Command points: Forward Repair Assembly, then unlock the Crusader AA Medium Tank.", "unitNamePt": "Pontos de comando: Forward Repair Assembly, depois desbloqueie o Crusader AA.", "kind": "note" },
+    { "at": "14:00", "unitName": "Foot Guards Section", "quantity": 1 },
+    { "at": "14:30", "unitName": "Crusader AA Medium Tank", "quantity": 1 },
+    { "at": "15:10", "unitName": "6-pounder Anti-tank Gun Team", "quantity": 1 },
+    { "at": "17:30", "unitName": "Crusader AA Medium Tank", "quantity": 1 },
+    { "at": "18:30", "unitName": "Command points: Recon Artillery. Use it on their AT guns before the tanks push.", "unitNamePt": "Pontos de comando: Recon Artillery. Use nos canhões antitanque deles antes de os tanques avançarem.", "kind": "note" },
+    { "at": "19:00", "unitName": "Armored Vehicle Training", "kind": "upgrade" },
+    { "at": "26:00", "unitName": "Command points: unlock the Churchill Black Prince.", "unitNamePt": "Pontos de comando: desbloqueie o Churchill Black Prince.", "kind": "note" },
+    { "at": "26:40", "unitName": "Churchill Black Prince Heavy Tank", "quantity": 1 },
+    {
+      "at": "28:00", "unitName": "Choice", "kind": "choice",
+      "options": [
+        { "if": "armor", "unitName": "6-pounder Anti-tank Gun Team", "quantity": 1 },
+        { "if": "otherwise", "unitName": "Crusader II Medium Tank", "quantity": 1 }
+      ]
+    },
+    { "at": "29:00", "unitName": "Reinforce, repair the tanks and spend munitions before the next push.", "unitNamePt": "Reforce, conserte os tanques e gaste munição antes do próximo avanço.", "kind": "note" }
+  ],
+  "loop": { "from": "28:00", "every": "3:00" }
+}

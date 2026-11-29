@@ -1,0 +1,33 @@
+{
+  "title": "British 1v1 · Platoon Command, Humber (top build, any battlegroup)",
+  "myFaction": "British",
+  "notes": "Platoon Command into Humber is the most played British build in 1v1 at 1800+ average rating on cohdb, and the one that wins most (71-42 on 3.0.2-3.0.3). Times are the medians of four public 1v1 wins (3.0.2-3.0.3) by the #1 British 1v1 player, against 1800-2200 opponents. Two of the four opened with a Vickers instead of the Royal Engineers. That player took Heavy Armor and built Churchill IVs after the Company Command Post; for any battlegroup this build uses the Crusader II there. From 21:00 a suggested loop (not from the replays) repeats every 3:00.",
+  "steps": [
+    { "at": "0:02", "unitName": "Royal Engineer Section", "quantity": 1 },
+    { "at": "0:04", "unitName": "Section Command Post", "kind": "building" },
+    { "at": "0:48", "unitName": "Infantry Section", "quantity": 1 },
+    { "at": "1:00", "unitName": "Pick your battlegroup now. Its call-ins are not in this build: add them when you have the command points.", "unitNamePt": "Escolha seu battlegroup agora. As unidades dele não estão neste build: chame quando tiver os pontos de comando.", "kind": "note" },
+    { "at": "1:52", "unitName": "Infantry Section", "quantity": 1 },
+    { "at": "2:53", "unitName": "Infantry Section", "quantity": 1 },
+    { "at": "3:51", "unitName": "Platoon Command Post", "kind": "building" },
+    { "at": "5:14", "unitName": "Humber Armored Car", "quantity": 1 },
+    { "at": "6:07", "unitName": "Field Infirmary", "kind": "building" },
+    { "at": "6:10", "unitName": "Grenade Package", "kind": "upgrade" },
+    { "at": "6:51", "unitName": "6-pounder Anti-tank Gun Team", "quantity": 1 },
+    { "at": "10:41", "unitName": "Infantry Training", "kind": "upgrade" },
+    { "at": "11:11", "unitName": "6-pounder Anti-tank Gun Team", "quantity": 1 },
+    { "at": "11:34", "unitName": "Infantry Section", "quantity": 1 },
+    { "at": "14:59", "unitName": "Company Command Post", "kind": "building" },
+    { "at": "16:30", "unitName": "Crusader II Medium Tank", "quantity": 1 },
+    { "at": "20:10", "unitName": "Team Weapon Training", "kind": "upgrade" },
+    {
+      "at": "21:00", "unitName": "Choice", "kind": "choice",
+      "options": [
+        { "if": "armor", "unitName": "6-pounder Anti-tank Gun Team", "quantity": 1 },
+        { "if": "otherwise", "unitName": "Crusader II Medium Tank", "quantity": 1 }
+      ]
+    },
+    { "at": "21:45", "unitName": "Reinforce, repair the tanks and spend munitions before the next push.", "unitNamePt": "Reforce, conserte os tanques e gaste munição antes do próximo avanço.", "kind": "note" }
+  ],
+  "loop": { "from": "21:00", "every": "3:00" }
+}

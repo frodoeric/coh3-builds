@@ -1,0 +1,661 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.Data.Sqlite;
+
+namespace Coh3Builds.Site;
+
+public enum ChangeResult { Done, NotFound, Forbidden }
+
+public enum LikeResult { Done, NotFound, TooManyFromNetwork }
+
+public enum BuildSort { Top, New }
+
+/// <summary>
+/// Where the shared builds, likes and accounts live: <see cref="BuildStore"/> (one SQLite file, local) or
+/// <see cref="FirestoreBuildStore"/> (Firestore, hosted on Google Cloud Run). Same rules in both.
+/// </summary>
+public interface IBuildStore
+{
+    IReadOnlyList<Build> List(string? faction, string? battlegroup, string? vsFaction, BuildSort sort = BuildSort.Top);
+    Build? Get(string id);
+    LikeResult Like(string id, string visitorId, string network, DateTimeOffset now);
+    bool Unlike(string id, string visitorId);
+    (bool Liked, int Likes) LikeState(string id, string visitorId);
+    /// <param name="network">The publisher's network (<see cref="Networks.Of"/>); only its keyed hash is kept, to count
+    /// what one network publishes (<see cref="CountCreated"/>).</param>
+    /// <param name="owner">The account publishing it; it alone changes the build then. Without one (tests, builds from
+    /// before accounts), the returned edit token does.</param>
+    (Build Build, string EditToken) Create(BuildInput input, DateTimeOffset now, string? network = null, BuildOwner? owner = null);
+    /// <summary>Builds visitors published (base builds never count): all that exist, those created since
+    /// <paramref name="since"/>, and those of them from <paramref name="network"/>. Read by <see cref="CreateGuard"/>.</summary>
+    CreatedCounts CountCreated(string network, DateTimeOffset since);
+    /// <summary>A build with an owner changes only for that account (<paramref name="accountId"/>); one without, only with its edit token.</summary>
+    ChangeResult Update(string id, string? token, BuildInput input, DateTimeOffset now, string? accountId = null);
+    ChangeResult Delete(string id, string? token, string? accountId = null);
+
+    // ---- accounts (see Accounts.cs) ----
+    /// <summary>A new account; null when the username is taken (case does not matter).</summary>
+    Account? CreateAccount(string username, string passwordHash, string nickname, long? profileId, DateTimeOffset now);
+    /// <summary>The account with this username (any case) and its password hash.</summary>
+    (Account Account, string PasswordHash)? FindAccount(string username);
+    Account? GetAccount(string id);
+    /// <summary>Changes the nickname and profile id; the account's builds show the new nickname.</summary>
+    void UpdateProfile(string accountId, string nickname, long? profileId);
+    void SetPassword(string accountId, string passwordHash);
+    void CreateSession(string tokenHash, string accountId, DateTimeOffset expiresAt);
+    /// <summary>The account of a live session; an expired one is removed.</summary>
+    string? SessionAccount(string tokenHash, DateTimeOffset now);
+    void DeleteSession(string tokenHash);
+    /// <summary>The builds an account published, newest first (hidden ones too: they are its own).</summary>
+    IReadOnlyList<Build> BuildsBy(string accountId);
+    /// <summary>Gives a build published before accounts to the account holding its edit token; false when it is not that
+    /// build's token or the build already has an owner.</summary>
+    bool Claim(string buildId, string token, BuildOwner owner, string author);
+    /// <summary>Saves (or un-saves) a build in an account's profile; false when the build does not exist.</summary>
+    bool SetSaved(string accountId, string buildId, bool saved, DateTimeOffset now);
+    bool IsSaved(string accountId, string buildId);
+    /// <summary>The builds an account saved, most recently saved first (deleted builds drop out).</summary>
+    IReadOnlyList<Build> SavedBuilds(string accountId);
+    bool Report(string id);
+    void UpsertBase(string seedKey, BuildInput input, DateTimeOffset now);
+    /// <summary>Keeps a message from the contact form (see <see cref="ContactValidator"/>).</summary>
+    void SaveContact(ContactMessage message);
+    /// <summary>The contact messages, newest first, for the site owner.</summary>
+    IReadOnlyList<ContactMessage> ListContacts();
+}
+
+/// <summary>Pieces both stores share: ids, edit tokens and the keyed hashes behind likes.</summary>
+internal static class StoreKeys
+{
+    // 12 characters from an unambiguous alphabet: short enough for a link, too many to guess.
+    public static string NewId() => RandomNumberGenerator.GetString("abcdefghjkmnpqrstuvwxyz23456789", 12);
+
+    public static string NewToken() =>
+        Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+    public static string Hash(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+
+    public static string Keyed(byte[] key, string value) => Convert.ToHexString(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(value)));
+
+    public static bool TokenMatches(string? storedHash, string? token) =>
+        storedHash is not null && !string.IsNullOrEmpty(token) &&
+        CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(storedHash), Encoding.ASCII.GetBytes(Hash(token)));
+
+    /// <summary>A like key given in configuration (base64, at least 32 bytes), or null.</summary>
+    public static byte[]? ParseLikeKey(string? base64)
+    {
+        if (string.IsNullOrWhiteSpace(base64))
+            return null;
+        // A BOM or line break around it (as a secret written from PowerShell can have) is not part of the key.
+        var key = Convert.FromBase64String(base64.Trim().Trim('\uFEFF').Trim());
+        return key.Length >= 32 ? key : throw new InvalidOperationException("Site:LikeKey must be at least 32 bytes (base64).");
+    }
+}
+
+/// <summary>
+/// The shared builds, in one SQLite file. No accounts: whoever publishes a build gets an edit token
+/// once (only its SHA-256 is stored) and needs it to change or delete it. Visitors can report a
+/// build; at <see cref="HideAtReports"/> reports it leaves the list (base builds never do).
+/// Base builds come from alarm-builds/ and are keyed by file name, so editing the file updates them.
+/// Likes: one per visitor (a random id the browser keeps), stored only as a keyed hash; one network
+/// (hashed address) counts at most <see cref="MaxLikesPerNetwork"/> per build, so clearing the browser
+/// does not buy more likes. The key comes from <c>Site:LikeKey</c> when set, else it is made once per database.
+/// </summary>
+public sealed class BuildStore : IBuildStore
+{
+    public const int HideAtReports = 3;
+    public const int MaxLikesPerNetwork = 3;
+    private const string LikesColumn = "(SELECT COUNT(*) FROM likes WHERE likes.build_id = builds.id) AS likes";
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private readonly string _connectionString;
+    private readonly byte[] _likeKey;
+
+    public BuildStore(string databasePath, byte[]? likeKey = null)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(databasePath))!);
+        _connectionString = new SqliteConnectionStringBuilder { DataSource = databasePath, Pooling = false }.ToString();
+        using var connection = Open();
+        Execute(connection, """
+            CREATE TABLE IF NOT EXISTS builds (
+                id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                author TEXT NOT NULL,
+                faction TEXT NOT NULL,
+                battlegroup TEXT NULL,
+                vs_faction TEXT NULL,
+                notes TEXT NULL,
+                steps TEXT NOT NULL,
+                loop TEXT NULL,
+                is_base INTEGER NOT NULL DEFAULT 0,
+                seed_key TEXT NULL UNIQUE,
+                edit_token_hash TEXT NULL,
+                reports INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL);
+            CREATE INDEX IF NOT EXISTS builds_faction ON builds (faction, battlegroup);
+            CREATE TABLE IF NOT EXISTS likes (
+                build_id TEXT NOT NULL,
+                voter TEXT NOT NULL,
+                network TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                PRIMARY KEY (build_id, voter));
+            CREATE INDEX IF NOT EXISTS likes_network ON likes (build_id, network);
+            CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS contact (
+                id TEXT PRIMARY KEY,
+                kind TEXT NOT NULL,
+                message TEXT NOT NULL,
+                contact TEXT NULL,
+                created_at TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS accounts (
+                id TEXT PRIMARY KEY,
+                username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                password_hash TEXT NOT NULL,
+                nickname TEXT NOT NULL,
+                profile_id INTEGER NULL,
+                created_at TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS sessions (
+                token_hash TEXT PRIMARY KEY,
+                account_id TEXT NOT NULL,
+                expires_at TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS saved (
+                account_id TEXT NOT NULL,
+                build_id TEXT NOT NULL,
+                saved_at TEXT NOT NULL,
+                PRIMARY KEY (account_id, build_id));
+            """);
+        AddColumn(connection, "loop");
+        AddColumn(connection, "creator_network");
+        AddColumn(connection, "owner_id");
+        AddColumn(connection, "owner_username");
+        Execute(connection, """
+            CREATE INDEX IF NOT EXISTS builds_created ON builds (created_at, creator_network);
+            CREATE INDEX IF NOT EXISTS builds_owner ON builds (owner_id);
+            """);
+        _likeKey = likeKey ?? LikeKey(connection);
+    }
+
+    // ---------- accounts ----------
+
+    public Account? CreateAccount(string username, string passwordHash, string nickname, long? profileId, DateTimeOffset now)
+    {
+        var account = new Account(StoreKeys.NewId(), username, nickname, profileId, now);
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT OR IGNORE INTO accounts (id, username, password_hash, nickname, profile_id, created_at)
+            VALUES ($id, $username, $hash, $nickname, $profile, $now)
+            """;
+        command.Parameters.AddWithValue("$id", account.Id);
+        command.Parameters.AddWithValue("$username", username);
+        command.Parameters.AddWithValue("$hash", passwordHash);
+        command.Parameters.AddWithValue("$nickname", nickname);
+        command.Parameters.AddWithValue("$profile", (object?)profileId ?? DBNull.Value);
+        command.Parameters.AddWithValue("$now", now.ToUniversalTime().ToString("O"));
+        return command.ExecuteNonQuery() == 1 ? account : null;
+    }
+
+    public (Account Account, string PasswordHash)? FindAccount(string username)
+    {
+        var found = ReadAccount("username = $value", username);
+        return found is { } f ? (f.Account, f.Hash) : null;
+    }
+
+    public Account? GetAccount(string id) => ReadAccount("id = $value", id)?.Account;
+
+    private (Account Account, string Hash)? ReadAccount(string where, string value)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = $"SELECT id, username, password_hash, nickname, profile_id, created_at FROM accounts WHERE {where}";
+        command.Parameters.AddWithValue("$value", value);
+        using var reader = command.ExecuteReader();
+        if (!reader.Read())
+            return null;
+        return (new Account(reader.GetString(0), reader.GetString(1), reader.GetString(3), reader.IsDBNull(4) ? null : reader.GetInt64(4),
+            DateTimeOffset.Parse(reader.GetString(5), System.Globalization.CultureInfo.InvariantCulture)), reader.GetString(2));
+    }
+
+    public void UpdateProfile(string accountId, string nickname, long? profileId)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE accounts SET nickname = $nickname, profile_id = $profile WHERE id = $id;
+            UPDATE builds SET author = $nickname WHERE owner_id = $id;
+            """;
+        command.Parameters.AddWithValue("$id", accountId);
+        command.Parameters.AddWithValue("$nickname", nickname);
+        command.Parameters.AddWithValue("$profile", (object?)profileId ?? DBNull.Value);
+        command.ExecuteNonQuery();
+    }
+
+    public void SetPassword(string accountId, string passwordHash)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE accounts SET password_hash = $hash WHERE id = $id";
+        command.Parameters.AddWithValue("$id", accountId);
+        command.Parameters.AddWithValue("$hash", passwordHash);
+        command.ExecuteNonQuery();
+    }
+
+    public void CreateSession(string tokenHash, string accountId, DateTimeOffset expiresAt)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "INSERT INTO sessions (token_hash, account_id, expires_at) VALUES ($hash, $account, $expires)";
+        command.Parameters.AddWithValue("$hash", tokenHash);
+        command.Parameters.AddWithValue("$account", accountId);
+        command.Parameters.AddWithValue("$expires", expiresAt.ToUniversalTime().ToString("O"));
+        command.ExecuteNonQuery();
+    }
+
+    public string? SessionAccount(string tokenHash, DateTimeOffset now)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT account_id, expires_at FROM sessions WHERE token_hash = $hash";
+        command.Parameters.AddWithValue("$hash", tokenHash);
+        string? account = null;
+        using (var reader = command.ExecuteReader())
+        {
+            if (!reader.Read())
+                return null;
+            if (DateTimeOffset.Parse(reader.GetString(1), System.Globalization.CultureInfo.InvariantCulture) > now)
+                account = reader.GetString(0);
+        }
+        if (account is null)
+            DeleteSession(tokenHash);
+        return account;
+    }
+
+    public void DeleteSession(string tokenHash)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM sessions WHERE token_hash = $hash";
+        command.Parameters.AddWithValue("$hash", tokenHash);
+        command.ExecuteNonQuery();
+    }
+
+    public IReadOnlyList<Build> BuildsBy(string accountId)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = $"SELECT *, {LikesColumn} FROM builds WHERE owner_id = $id ORDER BY updated_at DESC";
+        command.Parameters.AddWithValue("$id", accountId);
+        return ReadAll(command);
+    }
+
+    public bool Claim(string buildId, string token, BuildOwner owner, string author)
+    {
+        using var connection = Open();
+        if (CheckAccess(connection, buildId, token, null) != ChangeResult.Done)
+            return false;
+        using var command = connection.CreateCommand();
+        // The token stops working: from now on the account changes the build.
+        command.CommandText = """
+            UPDATE builds SET owner_id = $owner, owner_username = $username, author = $author, edit_token_hash = NULL
+            WHERE id = $id AND owner_id IS NULL AND is_base = 0
+            """;
+        command.Parameters.AddWithValue("$id", buildId);
+        command.Parameters.AddWithValue("$owner", owner.Id);
+        command.Parameters.AddWithValue("$username", owner.Username);
+        command.Parameters.AddWithValue("$author", author);
+        return command.ExecuteNonQuery() == 1;
+    }
+
+    public bool SetSaved(string accountId, string buildId, bool saved, DateTimeOffset now)
+    {
+        using var connection = Open();
+        if (!Exists(connection, buildId))
+            return false;
+        using var command = connection.CreateCommand();
+        command.CommandText = saved
+            ? "INSERT OR IGNORE INTO saved (account_id, build_id, saved_at) VALUES ($account, $build, $now)"
+            : "DELETE FROM saved WHERE account_id = $account AND build_id = $build";
+        command.Parameters.AddWithValue("$account", accountId);
+        command.Parameters.AddWithValue("$build", buildId);
+        command.Parameters.AddWithValue("$now", now.ToUniversalTime().ToString("O"));
+        command.ExecuteNonQuery();
+        return true;
+    }
+
+    public bool IsSaved(string accountId, string buildId)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT EXISTS (SELECT 1 FROM saved WHERE account_id = $account AND build_id = $build)";
+        command.Parameters.AddWithValue("$account", accountId);
+        command.Parameters.AddWithValue("$build", buildId);
+        return (long)command.ExecuteScalar()! == 1;
+    }
+
+    public IReadOnlyList<Build> SavedBuilds(string accountId)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = $"""
+            SELECT builds.*, {LikesColumn} FROM saved JOIN builds ON builds.id = saved.build_id
+            WHERE saved.account_id = $account ORDER BY saved.saved_at DESC
+            """;
+        command.Parameters.AddWithValue("$account", accountId);
+        return ReadAll(command);
+    }
+
+    public void SaveContact(ContactMessage message)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "INSERT INTO contact (id, kind, message, contact, created_at) VALUES ($id, $kind, $message, $contact, $created)";
+        command.Parameters.AddWithValue("$id", message.Id);
+        command.Parameters.AddWithValue("$kind", message.Kind);
+        command.Parameters.AddWithValue("$message", message.Message);
+        command.Parameters.AddWithValue("$contact", (object?)message.Contact ?? DBNull.Value);
+        command.Parameters.AddWithValue("$created", message.CreatedAt.ToString("O"));
+        command.ExecuteNonQuery();
+    }
+
+    public IReadOnlyList<ContactMessage> ListContacts()
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT id, kind, message, contact, created_at FROM contact ORDER BY created_at DESC";
+        using var reader = command.ExecuteReader();
+        var messages = new List<ContactMessage>();
+        while (reader.Read())
+            messages.Add(new ContactMessage(reader.GetString(0), reader.GetString(1), reader.GetString(2),
+                reader.IsDBNull(3) ? null : reader.GetString(3), DateTimeOffset.Parse(reader.GetString(4), System.Globalization.CultureInfo.InvariantCulture)));
+        return messages;
+    }
+
+    // Databases made before a column existed (the late-game loop, the publisher's network) get it.
+    private static void AddColumn(SqliteConnection connection, string name)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM pragma_table_info('builds') WHERE name = $name";
+        command.Parameters.AddWithValue("$name", name);
+        if ((long)command.ExecuteScalar()! == 0)
+            Execute(connection, $"ALTER TABLE builds ADD COLUMN {name} TEXT NULL");
+    }
+
+    public CreatedCounts CountCreated(string network, DateTimeOffset since)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT COUNT(*),
+                   COALESCE(SUM(created_at >= $since), 0),
+                   COALESCE(SUM(created_at >= $since AND creator_network = $network), 0)
+            FROM builds WHERE is_base = 0
+            """;
+        command.Parameters.AddWithValue("$since", since.ToUniversalTime().ToString("O"));
+        command.Parameters.AddWithValue("$network", Keyed("creator:" + network));
+        using var reader = command.ExecuteReader();
+        reader.Read();
+        return new CreatedCounts((int)reader.GetInt64(0), (int)reader.GetInt64(1), (int)reader.GetInt64(2));
+    }
+
+    // The key behind the voter/network hashes, made once and kept with the data.
+    private static byte[] LikeKey(SqliteConnection connection)
+    {
+        using var insert = connection.CreateCommand();
+        insert.CommandText = "INSERT OR IGNORE INTO settings (key, value) VALUES ('like_key', $value)";
+        insert.Parameters.AddWithValue("$value", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
+        insert.ExecuteNonQuery();
+        using var select = connection.CreateCommand();
+        select.CommandText = "SELECT value FROM settings WHERE key = 'like_key'";
+        return Convert.FromBase64String((string)select.ExecuteScalar()!);
+    }
+
+    /// <summary>
+    /// Visible builds; null filters match anything. <see cref="BuildSort.Top"/>: most liked first, base builds
+    /// first among equals, then newest. <see cref="BuildSort.New"/>: newest first.
+    /// </summary>
+    public IReadOnlyList<Build> List(string? faction, string? battlegroup, string? vsFaction, BuildSort sort = BuildSort.Top)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        var order = sort == BuildSort.New ? "updated_at DESC" : "likes DESC, is_base DESC, updated_at DESC";
+        command.CommandText = $"""
+            SELECT *, {LikesColumn} FROM builds
+            WHERE (is_base = 1 OR reports < {HideAtReports})
+              AND ($faction IS NULL OR faction = $faction)
+              AND ($battlegroup IS NULL OR battlegroup = $battlegroup)
+              AND ($vs IS NULL OR vs_faction IS NULL OR vs_faction = $vs)
+            ORDER BY {order}
+            LIMIT 200
+            """;
+        command.Parameters.AddWithValue("$faction", (object?)faction ?? DBNull.Value);
+        command.Parameters.AddWithValue("$battlegroup", (object?)battlegroup ?? DBNull.Value);
+        command.Parameters.AddWithValue("$vs", (object?)vsFaction ?? DBNull.Value);
+        return ReadAll(command);
+    }
+
+    public Build? Get(string id)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = $"SELECT *, {LikesColumn} FROM builds WHERE id = $id";
+        command.Parameters.AddWithValue("$id", id);
+        return ReadAll(command).FirstOrDefault();
+    }
+
+    /// <summary>Likes a build for this visitor; liking twice changes nothing.</summary>
+    /// <param name="visitorId">The random id the visitor's browser keeps.</param>
+    /// <param name="network">The visitor's address; only its keyed hash is stored.</param>
+    public LikeResult Like(string id, string visitorId, string network, DateTimeOffset now)
+    {
+        using var connection = Open();
+        if (!Exists(connection, id))
+            return LikeResult.NotFound;
+        var voter = Keyed("voter:" + visitorId);
+        // One statement, so the per-network cap holds even when two likes arrive together.
+        using var insert = connection.CreateCommand();
+        insert.CommandText = $"""
+            INSERT OR IGNORE INTO likes (build_id, voter, network, created_at)
+            SELECT $id, $voter, $network, $now
+            WHERE (SELECT COUNT(*) FROM likes WHERE build_id = $id AND network = $network) < {MaxLikesPerNetwork}
+            """;
+        insert.Parameters.AddWithValue("$id", id);
+        insert.Parameters.AddWithValue("$voter", voter);
+        insert.Parameters.AddWithValue("$network", Keyed("network:" + network));
+        insert.Parameters.AddWithValue("$now", now.ToString("O"));
+        insert.ExecuteNonQuery();
+        return LikeState(id, visitorId).Liked ? LikeResult.Done : LikeResult.TooManyFromNetwork;
+    }
+
+    /// <summary>Takes this visitor's like back; false when the build does not exist.</summary>
+    public bool Unlike(string id, string visitorId)
+    {
+        using var connection = Open();
+        if (!Exists(connection, id))
+            return false;
+        using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM likes WHERE build_id = $id AND voter = $voter";
+        command.Parameters.AddWithValue("$id", id);
+        command.Parameters.AddWithValue("$voter", Keyed("voter:" + visitorId));
+        command.ExecuteNonQuery();
+        return true;
+    }
+
+    /// <summary>Whether this visitor likes the build, and how many visitors do.</summary>
+    public (bool Liked, int Likes) LikeState(string id, string visitorId)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT EXISTS (SELECT 1 FROM likes WHERE build_id = $id AND voter = $voter),
+                   (SELECT COUNT(*) FROM likes WHERE build_id = $id)
+            """;
+        command.Parameters.AddWithValue("$id", id);
+        command.Parameters.AddWithValue("$voter", Keyed("voter:" + visitorId));
+        using var reader = command.ExecuteReader();
+        reader.Read();
+        return (reader.GetInt64(0) == 1, (int)reader.GetInt64(1));
+    }
+
+    private static bool Exists(SqliteConnection connection, string id)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT EXISTS (SELECT 1 FROM builds WHERE id = $id)";
+        command.Parameters.AddWithValue("$id", id);
+        return (long)command.ExecuteScalar()! == 1;
+    }
+
+    private string Keyed(string value) => StoreKeys.Keyed(_likeKey, value);
+
+    /// <summary>Saves a visitor's build; the token is returned only here.</summary>
+    public (Build Build, string EditToken) Create(BuildInput input, DateTimeOffset now, string? network = null, BuildOwner? owner = null)
+    {
+        var token = StoreKeys.NewToken();
+        var id = StoreKeys.NewId();
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO builds (id, title, author, faction, battlegroup, vs_faction, notes, steps, loop, edit_token_hash, creator_network,
+                owner_id, owner_username, created_at, updated_at)
+            VALUES ($id, $title, $author, $faction, $battlegroup, $vs, $notes, $steps, $loop, $hash, $network, $owner, $username, $now, $now)
+            """;
+        AddContent(command, input);
+        command.Parameters.AddWithValue("$id", id);
+        // An owned build changes only for its account, never with a token.
+        command.Parameters.AddWithValue("$hash", owner is null ? StoreKeys.Hash(token) : DBNull.Value);
+        command.Parameters.AddWithValue("$network", network is null ? DBNull.Value : Keyed("creator:" + network));
+        command.Parameters.AddWithValue("$owner", (object?)owner?.Id ?? DBNull.Value);
+        command.Parameters.AddWithValue("$username", (object?)owner?.Username ?? DBNull.Value);
+        // UTC, so the dates compare as text in CountCreated.
+        command.Parameters.AddWithValue("$now", now.ToUniversalTime().ToString("O"));
+        command.ExecuteNonQuery();
+        return (Get(id)!, token);
+    }
+
+    public ChangeResult Update(string id, string? token, BuildInput input, DateTimeOffset now, string? accountId = null)
+    {
+        using var connection = Open();
+        var check = CheckAccess(connection, id, token, accountId);
+        if (check != ChangeResult.Done)
+            return check;
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE builds SET title = $title, author = $author, faction = $faction, battlegroup = $battlegroup,
+                vs_faction = $vs, notes = $notes, steps = $steps, loop = $loop, updated_at = $now
+            WHERE id = $id
+            """;
+        AddContent(command, input);
+        command.Parameters.AddWithValue("$id", id);
+        command.Parameters.AddWithValue("$now", now.ToString("O"));
+        command.ExecuteNonQuery();
+        return ChangeResult.Done;
+    }
+
+    public ChangeResult Delete(string id, string? token, string? accountId = null)
+    {
+        using var connection = Open();
+        var check = CheckAccess(connection, id, token, accountId);
+        if (check != ChangeResult.Done)
+            return check;
+        using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM likes WHERE build_id = $id; DELETE FROM saved WHERE build_id = $id; DELETE FROM builds WHERE id = $id";
+        command.Parameters.AddWithValue("$id", id);
+        command.ExecuteNonQuery();
+        return ChangeResult.Done;
+    }
+
+    /// <summary>Counts a report; false when the build does not exist.</summary>
+    public bool Report(string id)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE builds SET reports = reports + 1 WHERE id = $id";
+        command.Parameters.AddWithValue("$id", id);
+        return command.ExecuteNonQuery() == 1;
+    }
+
+    /// <summary>Adds or refreshes a base build shipped with the site. It has no edit token: only its file changes it.</summary>
+    public void UpsertBase(string seedKey, BuildInput input, DateTimeOffset now)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO builds (id, title, author, faction, battlegroup, vs_faction, notes, steps, loop, is_base, seed_key, created_at, updated_at)
+            VALUES ($id, $title, $author, $faction, $battlegroup, $vs, $notes, $steps, $loop, 1, $seed, $now, $now)
+            ON CONFLICT (seed_key) DO UPDATE SET title = excluded.title, author = excluded.author, faction = excluded.faction,
+                battlegroup = excluded.battlegroup, vs_faction = excluded.vs_faction, notes = excluded.notes, steps = excluded.steps,
+                loop = excluded.loop,
+                updated_at = CASE WHEN builds.steps = excluded.steps AND builds.title = excluded.title AND builds.loop IS excluded.loop
+                    THEN builds.updated_at ELSE excluded.updated_at END
+            """;
+        AddContent(command, input);
+        command.Parameters.AddWithValue("$id", StoreKeys.NewId());
+        command.Parameters.AddWithValue("$seed", seedKey);
+        command.Parameters.AddWithValue("$now", now.ToString("O"));
+        command.ExecuteNonQuery();
+    }
+
+    // An owned build: only its account. One from before accounts: only its edit token. A base build: neither.
+    private static ChangeResult CheckAccess(SqliteConnection connection, string id, string? token, string? accountId)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT edit_token_hash, owner_id FROM builds WHERE id = $id";
+        command.Parameters.AddWithValue("$id", id);
+        using var reader = command.ExecuteReader();
+        if (!reader.Read())
+            return ChangeResult.NotFound;
+        var owner = reader.IsDBNull(1) ? null : reader.GetString(1);
+        var allowed = owner is not null
+            ? accountId is not null && owner == accountId
+            : StoreKeys.TokenMatches(reader.IsDBNull(0) ? null : reader.GetString(0), token);
+        return allowed ? ChangeResult.Done : ChangeResult.Forbidden;
+    }
+
+    private static void AddContent(SqliteCommand command, BuildInput input)
+    {
+        command.Parameters.AddWithValue("$title", input.Title);
+        command.Parameters.AddWithValue("$author", input.Author);
+        command.Parameters.AddWithValue("$faction", input.Faction);
+        command.Parameters.AddWithValue("$battlegroup", (object?)input.Battlegroup ?? DBNull.Value);
+        command.Parameters.AddWithValue("$vs", (object?)input.VsFaction ?? DBNull.Value);
+        command.Parameters.AddWithValue("$notes", (object?)input.Notes ?? DBNull.Value);
+        command.Parameters.AddWithValue("$steps", JsonSerializer.Serialize(input.Steps, Json));
+        command.Parameters.AddWithValue("$loop", input.Loop is null ? DBNull.Value : JsonSerializer.Serialize(input.Loop, Json));
+    }
+
+    private static List<Build> ReadAll(SqliteCommand command)
+    {
+        var builds = new List<Build>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            string? Nullable(string column) => reader[column] is string s ? s : null;
+            builds.Add(new Build(
+                (string)reader["id"], (string)reader["title"], (string)reader["author"], (string)reader["faction"],
+                Nullable("battlegroup"), Nullable("vs_faction"), Nullable("notes"),
+                JsonSerializer.Deserialize<List<BuildStep>>((string)reader["steps"], Json) ?? [],
+                (long)reader["is_base"] == 1,
+                DateTimeOffset.Parse((string)reader["created_at"], System.Globalization.CultureInfo.InvariantCulture),
+                DateTimeOffset.Parse((string)reader["updated_at"], System.Globalization.CultureInfo.InvariantCulture),
+                (int)(long)reader["likes"],
+                Nullable("loop") is { } loop ? JsonSerializer.Deserialize<BuildLoop>(loop, Json) : null,
+                Nullable("owner_username"),
+                Nullable("owner_id")));
+        }
+        return builds;
+    }
+
+    private SqliteConnection Open()
+    {
+        var connection = new SqliteConnection(_connectionString);
+        connection.Open();
+        return connection;
+    }
+
+    private static void Execute(SqliteConnection connection, string sql)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+}

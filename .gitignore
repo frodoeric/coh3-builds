@@ -1,0 +1,25 @@
+## .NET
+bin/
+obj/
+*.user
+.vs/
+TestResults/
+
+## Claude Code: local, personal settings
+.claude/settings.local.json
+
+## Rust (tools/replay-cli)
+tools/replay-cli/target/
+Cargo.lock
+
+## Replays (never commit someone else's match)
+replays/
+*.rec
+
+## Local databases (SQLite build store)
+*.db
+*.db-shm
+*.db-wal
+
+## Build/deploy output: catalog, pbgid names and game portraits, never in the repo
+publish/

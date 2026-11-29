@@ -1,0 +1,294 @@
+# coh3-builds
+
+Site público de build orders de Company of Heroes 3 (`https://coh3builds.com`): o visitante navega, personaliza e
+compartilha builds, e um **alarme com voz** roda no navegador dele durante a partida, falando cada passo alguns
+segundos antes da hora. Contas (login próprio) publicam builds; likes destacam os melhores; um build pode ser
+**importado de um replay** (`.rec`). Sem Claude, sem ler nada do PC do visitante.
+
+## Estrutura da solução
+
+```
+Coh3Builds.sln
+src/
+  Coh3Builds.GameData/   dados do jogo: índice de blueprints e catálogos do coh3-data (BlueprintLookup/),
+                         retratos lidos do jogo instalado (GameAssets/), JSON do replay-cli (Replay/, Parsing/),
+                         build order por jogador de um replay (Preprocessing/ReplayBuildOrder) e o vocabulário
+                         fixo das escolhas (Builds/BuildChoices)
+  Coh3Builds.Site/       o site: ASP.NET minimal API + página estática em wwwroot/
+tests/
+  Coh3Builds.GameData.Tests/
+  Coh3Builds.Site.Tests/
+tools/replay-cli/        CLI mínimo em Rust (fora do .sln) que roda `vault::Replay::from_bytes` e imprime o
+                         Replay inteiro em JSON no stdout — o que o `SubprocessReplayParser` chama
+alarm-builds/            builds de base (versionados, sem dado de jogador)
+```
+
+## Como rodar
+
+- `dotnet build` / `dotnet test` na raiz (os testes do Firestore só rodam com o emulador; sem ele ficam ignorados).
+- Site: `dotnet run --project src/Coh3Builds.Site` e abrir `http://127.0.0.1:5180` (preview `coh3-build-site` em
+  `.claude/launch.json`). Local: SQLite em `%LOCALAPPDATA%\coh3-scout\build-site.db` (`Site:DatabasePath`), catálogo
+  baixado do `coh3-data` na 1ª vez (~230 MB, cache em `%LOCALAPPDATA%\coh3-scout\`) e retratos do jogo instalado.
+  **O nome da pasta `coh3-scout` é de propósito**: é onde o cache e o banco local já estão (o projeto nasceu dentro
+  de outro repositório); não trocar sem migrar os dados.
+- Importar replay localmente: `cd tools/replay-cli && cargo build --release` (o site procura
+  `tools/replay-cli/target/release/replay-cli(.exe)` subindo até achar `Coh3Builds.sln`, ou `Site:ReplayCli`).
+- `.rec` está no `.gitignore`: nunca commitar replay de outra pessoa.
+
+## Build site (`src/Coh3Builds.Site`)
+
+Página estática sem build (`wwwroot/`: `app.js` lista/build/editor, `alarm.js` o alarme, `ticker.js` o worker),
+servida pelo ASP.NET com CSP `'self'` (texto do visitante sempre via `textContent`). `AssetVersions` põe a versão
+de cada script na página para o navegador nunca usar uma cópia velha.
+
+- **Catálogo** (`SiteCatalog`, `GET /api/catalog`): unidades (custo, `buildSeconds`, upgrades de esquadrão), bases,
+  upgrades e battlegroups por facção, do resolver do `coh3-data`; cada battlegroup leva a lista de unidades via
+  `BattlegroupCatalog.UnitsWith`. Mais os `signals` das escolhas (`Builds.BuildChoices.Signals`).
+- **Builds** (`BuildStore`, SQLite; `FirestoreBuildStore` no ar): passos
+  `{at: segundos, kind: unit|building|upgrade|choice|note, name, quantity, squad?, options?}`, `at` = quando pedir a
+  1ª unidade. **Publicar exige conta**: o build guarda `owner_id`/`owner_username` e só essa conta edita ou apaga; o
+  autor mostrado é o nickname da conta. **Builds de antes das contas** (feitos sem login) continuam públicos e seguem
+  com o edit token antigo (só o SHA-256 no banco, o navegador guarda no `localStorage`): só o navegador que publicou
+  edita; ao entrar numa conta, esse navegador manda os tokens (`POST /api/account/claim`) e os builds passam para a
+  conta. Em qualquer outro lugar, "Customize" faz uma cópia. Um link antigo `#/edit/<id>?token=...` só tira o token
+  da barra de endereço. 3 denúncias escondem o build (base nunca). Edição/exclusão/denúncia: 30 escritas/10 min por
+  rede. `BuildValidator` só aceita nome que existe na facção (e no battlegroup, se escolhido), sinais do vocabulário
+  fixo, até 60 passos, 0:00–60:00. **Armadilha**: título > 80 caracteres faz o validador pular um build de base (só
+  aparece no log).
+- **Contas** (`Accounts.cs`). **Login próprio** (usuário + senha, não Steam): usuário 3–24 `[A-Za-z0-9_.-]` começando
+  por letra/dígito, único sem diferenciar maiúsculas; senha 8–128, guardada só como hash do ASP.NET Core Identity
+  (`PasswordHasher`, PBKDF2-HMAC-SHA512 com sal); login com usuário inexistente também confere uma senha (mesmo tempo
+  de resposta). **Perfil**: nickname do CoH3 (1–32, mostrado nos builds; trocar renomeia o autor dos builds da conta)
+  e o profile id da Relic opcional (o número do link do coh3stats; a página aceita colar o link inteiro, que também
+  preenche o nickname) → link `coh3stats.com/players/<id>/<nickname>`. **Nada confere que a conta do jogo é da
+  pessoa** (dito no cadastro). **Sessão**: cookie `coh3_session` HttpOnly, SameSite=Lax, Secure no https, 30 dias;
+  token aleatório e só o SHA-256 no banco (`sessions`); a API só aceita JSON, então outro site não passa do preflight
+  de CORS. **Rotas**: `#/login`, `#/signup` (`?next=` volta para onde estava; "New build"/"Customize"/"Save" sem
+  login levam para lá, o rascunho espera), `#/me` (meus builds, salvos, editar perfil, trocar senha, sair),
+  `#/u/<usuário>` (perfil público). **Salvos**: "☆ Save" guarda no perfil (`saved`). **API**:
+  `GET /api/account/me`, `POST /api/account/register|login|logout|claim`, `PUT /api/account/me|password`,
+  `GET /api/account/builds`, `GET|PUT|DELETE /api/builds/{id}/save`, `GET /api/users/{usuário}`. Limites: login/troca
+  de senha 10/10 min por rede (`auth`), cadastro 5 por dia por rede (`register`). **Armazenamento**: SQLite
+  (`accounts`, `sessions`, `saved`, colunas em `builds`) e Firestore (`accounts/{id}` +
+  `accounts/{id}/saved/{buildId}`, `usernames/{usuário minúsculo}` → id, criado em transação junto com a conta para o
+  nome ser único, `sessions/{hash}`). Testes no `BuildStoreContract` (SQLite sempre; Firestore com emulador).
+- **Importar build de um replay**. Página `#/import` (só com login): o jogador escolhe um `.rec` e a página manda o
+  arquivo cru (`POST /api/import/replay`, `application/octet-stream`, até 20 MB: o limite de 256 KB das outras
+  requisições é trocado só aqui). O servidor grava num arquivo temporário, roda o `replay-cli` e o
+  `ReplayBuildOrder.ReadAsync` (unidades/upgrades cancelados na fila e construções canceladas já saem), **apaga o
+  arquivo** e devolve, por jogador humano: time (1/2), facção, battlegroup, os passos para o editor e a **linha do
+  tempo completa** (unit, building, upgrade, battlegroup, unlock, ability). Nada fica guardado; os nomes do replay
+  voltam só para quem enviou. **Conversão** (`ReplayImport.ToPlayer`): unidade do catálogo → passo `unit`; a mesma
+  unidade pedida em seguida (dentro do tempo de build × quantidade + 15 s, `QueueSlackSeconds`) soma na quantidade,
+  depois disso vira passo novo; base e upgrade global do catálogo, a 1ª vez de cada; desbloqueio de battlegroup →
+  texto "Unlock X"; call-in que não é unidade do catálogo → texto "Call in X"; até 60 passos (`truncated`).
+  Battlegroup pelo nome ou, quando o jogo só tem o nome técnico (`polish_cavalry_uk`), pelo id do catálogo com que ele
+  começa (`polish_cavalry`). "Use this build" grava o rascunho e abre o editor. Limites: 10 importações por hora por
+  rede (`imports`), uma leitura por vez (`SemaphoreSlim`), 60 s por replay (o `SubprocessReplayParser` mata o
+  `replay-cli` se cancelado). **No ar**: a imagem compila o `replay-cli` num estágio `rust:1-bookworm` (mesmo Debian do
+  `aspnet:9.0`, mesma glibc); `Site:ReplayCli=/app/replay-cli`. Os nomes dos pbgids vêm de `pbgids.json` (~0,5 MB),
+  que o `--export-catalog` grava ao lado do `catalog.json` (`MapBlueprintNameResolver`), o deploy (privado) envia ao
+  bucket e o CI baixa; sem ele, a importação responde 503. **Depois de um patch do jogo**, o `-AssetsOnly` atualiza
+  também esse arquivo.
+- **Contra enxurrada de builds**. **Rede** = `Networks.Of`: o IP, ou o /64 inteiro no IPv6; vale para todos os
+  limites e para o limite de likes. Camadas: (1) corpo da requisição até 256 KB (Kestrel) → 413; (2) `GlobalLimiter`:
+  no máximo 2 escritas **simultâneas** por rede em `/api` (GET nunca) → 429; (3) política `creates`: 5 builds novos
+  por hora por rede (em memória: zera num deploy/reinício); (4) `CreateGuard`, contado nos builds guardados: 20 builds
+  novos por rede em 24 h → 429, 300 novos no site todo em 24 h → 503, e 5000 builds de visitante no total → 503
+  (editar continua); `Site:Limits:PerNetworkPerDay/PerDay/MaxBuilds` troca os números. Base nunca conta. Checar e
+  gravar passam por um `SemaphoreSlim` (o site roda com 1 instância). Cada build novo guarda `creator_network`
+  (SQLite) / `creatorNetwork` (Firestore) = HMAC da rede com a chave dos likes (nunca o IP). O 429 do rate limiter
+  volta em JSON (`errors`), então o editor mostra a mensagem, e o rascunho continua salvo.
+- **Texto e escolhas no editor**: aba "Text & choices" da paleta. **Passo de texto** = `kind: "note"`, o texto em
+  `name` (1–140 caracteres, `BuildValidator.MaxNoteLength`, sem caracteres de controle), lido em voz alta como
+  escrito. **Escolha** = `kind: "choice"` com até 6 opções, cada uma com facção do adversário (ou qualquer), um sinal
+  do vocabulário fixo e o que fazer: unidade, base, upgrade (global ou de esquadrão já no build) ou texto. Algo que a
+  facção/battlegroup não tem aparece como "⚠ ... (not available)", nunca trocado em silêncio. **Regra do
+  "otherwise"** (`resolveChoices`): o "otherwise" genérico só sai quando a facção do adversário tem o próprio
+  "otherwise".
+- **Rascunho salvo no navegador**: o editor guarda o rascunho em `localStorage['coh3-build-drafts']` (chave `new`,
+  `copy:<id>` ou `edit:<id>`; até 10, 30 dias) 300 ms depois de qualquer mudança e na saída da página
+  (`pagehide`/`beforeunload`, que também pergunta "sair do site?" se há mudança). Ao abrir o editor de novo: "Your
+  unsaved changes from ... are back" com "Discard them". Publicar/Salvar ou Cancelar apaga o rascunho. **Armadilha**:
+  o clique em Publish/Cancel também chega ao listener do editor e agendava um salvamento depois do `forget()`; por
+  isso o `forgotten`.
+- **Loop do late game**: campo opcional `loop: {from, every}` em segundos (`BuildLoop`). Os passos com `at >= from`
+  tocam uma vez e depois de novo a cada `every`, até 60:00 ou Stop. `BuildValidator.CheckLoop`: `every` de 0:30 a
+  15:00, pelo menos um passo depois de `from`, e os passos repetidos cabem numa rodada. No navegador, `expandLoop`
+  copia os passos antes do `onePerUnit`. SQLite: coluna `loop` (JSON; banco antigo ganha a coluna com `ALTER TABLE`).
+  Nos `alarm-builds/*.json`: `"loop": {"from": "20:00", "every": "3:00"}`.
+- **Likes**: sem login, um like por visitante. O navegador guarda um id aleatório (`coh3-visitor`) e manda em
+  `X-Visitor`. Guarda só HMAC-SHA256 do id e do IP (chave `Site:LikeKey`, base64 ≥ 32 bytes, obrigatória no ar e
+  guardada no Secret Manager; sem ela, local, é criada uma vez no banco), e cada rede conta no máximo
+  `MaxLikesPerNetwork` = 3 por build (429 depois disso). Rate limit de 60 likes/10 min por IP. A lista ordena por likes
+  (empate: base, depois mais novo; `?sort=new` = mais novos) e os 3 mais curtidos com ≥ 1 like ganham "★ Top".
+- **Autoria e contato**: rodapé "Made by frodoeric" com link para o perfil do GitHub e "Contact"; mais "Unit portraits
+  © Relic Entertainment / SEGA". Página `#/contact`: assunto de lista fixa (`suggestion`/`problem`/`other`), mensagem de
+  10 a 2000 caracteres e contato opcional (até 120). `POST /api/contact` valida com `ContactValidator`, grava com
+  `IBuildStore.SaveContact` (SQLite: tabela `contact`; Firestore: coleção `contact`) e loga só o assunto. **Não manda
+  e-mail**: o dono lê no console do Firestore (coleção `contact`) ou com `ListContacts()`. Contra spam: 5 mensagens
+  por hora por IP e um campo escondido (`website`) que bots preenchem (mesma resposta, nada guardado).
+- **Builds de base** = `alarm-builds/*.json` (`BaseBuilds`, `seed_key` = nome do arquivo, atualizados quando o arquivo
+  muda, validados como os do visitante; o que não passa vai para o log). Formato:
+  `{title, myFaction, vsFaction?, battlegroup?, loop?, steps:[{at:"m:ss", unitName, unitNamePt?, quantity, kind, squad, options}]}`.
+  Sem nome de jogador nos arquivos (só "jogador do top"); desbloqueios de battlegroup entram como passos `note`.
+  `top-build-*-1v1.json` não têm `battlegroup` (aparecem com qualquer filtro). **Não existe fonte pública de builds**
+  (coh3stats/cohstats não têm dataset de build order; o cohdb mostra o build de cada replay, sem API nem licença):
+  builds novos são escritos à mão.
+- **Alarme no navegador** (`alarm.js`, porta do alarme desktop original): `speechSynthesis` e bipes por WebAudio. Cada
+  unidade de um passo é pedida um tempo de build depois da anterior (30 s se desconhecido). **Voz**: `voicesFor` põe
+  primeiro as neurais ("Natural"/"Online", Edge), depois as do Google (Chrome), por último as do Windows. Seletor
+  "Voice" lembrado por idioma (`prefs.voices`). **Idioma padrão English**; as preferências (`coh3-build-prefs`) guardam
+  **só o que o visitante escolheu** (versão `v: 2` apaga uma vez o idioma salvo antes disso). **Frases**: uma por opção
+  de escolha, nomes falados curtos (`spokenUnit`), "Unlock X" vira "desbloquear X"; passo/opção `note` aceita `namePt`
+  (dito pela voz pt). Relógio = `performance.now()` a cada tick, ticks de um Web Worker; mede e mostra o atraso de cada
+  aviso. Sem início automático: o jogador aperta Start. **Rolagem automática** do próximo passo (`followNext`), menos
+  nos 8 s depois de o visitante rolar à mão; com a página escondida pula sem animar. **No celular**: a página mostra
+  "📱 Best on your phone" no computador; com o alarme tocando, a tela não apaga (Screen Wake Lock) e sair da página
+  pergunta antes (clique em link do site, botão voltar via `hashchange` + `pushState`, `beforeunload`).
+- **Ícones de bases e upgrades**: o `icon_name` de ability/upgrade fica em `<x>_bag.ui_info.icon_name`; o índice guarda
+  isso (`BlueprintIndexBuilder.FindIconInBag`), `UnitCatalog.BuildingIcons` dá o ícone por base (pasta da facção antes
+  de `common/`) e `UpgradeCatalogEntry.IconName` o do upgrade. No site vão em `FactionCatalog.Icons`, com ⌂/▲ no canto.
+- **Retratos**: não há política da Relic/SEGA permitindo arte do jogo em fan site. Local: `Site:LocalGameIcons`
+  (default true) mostra o retrato lido do jogo instalado na máquina do servidor (`GameIconStore`, `GET /icons?name=` só
+  aceita `icon_name` do catálogo). **Publicado: ligados** (decisão do dono; o risco de um pedido de remoção é dele).
+  Como: `--export-catalog <arquivo> --portraits <pasta>` grava cada retrato do catálogo como PNG (nome = 16 hex do
+  SHA-256 do `icon_name`) e troca as URLs para `/portraits/<arquivo>`; o deploy exporta para `app/wwwroot/portraits`
+  (~380 arquivos, ~11 MB, dentro da imagem, cache de 1 semana), então o PC que publica precisa do jogo instalado.
+  Retrato que o jogo não dá sai do catálogo (fica o selo). `-NoPortraits` volta ao selo colorido. Nunca no repo:
+  `publish/` está no `.gitignore`.
+
+### Dados do jogo no catálogo (`Coh3Builds.GameData.BlueprintLookup`)
+
+- **Unidades** (`UnitCatalog`): squads da raça (infantaria/armas de apoio/veículos, sem variantes
+  sp/campaign/ai/hoff, sem squads auxiliares "Reinforce"/"Veterancy", placeholders com "!" e emplacements, um por
+  nome). **British usa a pasta `british_africa`** (onde estão os squads do multiplayer); abilities de `british` servem
+  `british_africa`.
+- **Custo** (`UnitCost`): manpower, fuel, munitions, pop, tempo de build e `Source`. `production` (um prédio em
+  `races/` lista o squad em `spawn_items`; `hoff/` não conta) = soma de `num` × entidade do `squad_loadout_ext`
+  (`cost_ext.time_cost`, `population_ext`) + `personnel_pop` do squad + `item_cost_adjustment` do prédio, arredondado;
+  `callIn` = `cost_to_player` da ability de **mesmo nome** e mesma facção, sem tempo de build (ignora
+  `archetypes`/`cut`); `loadout` = só uma estimativa. Entre squads de mesmo nome, ganha o que um prédio produz.
+  **Armadilha**: o `item_cost_adjustment` faz parte do preço (17-pounder = caminhão + ajuste do prédio).
+- **Bases** (`UnitCatalog.Buildings`): abilities/upgrades "Construct ..." da pasta da raça (sem o prefixo) e os
+  upgrades "... Bunker", sem variantes hoff/campaign. Nos replays: `UseAbility "Construct X"` (ou `BuildGlobalUpgrade`).
+  Emplacements do engenheiro (sacos de areia, ninhos de MG, minas) vêm sem pbgid e não entram.
+- **Upgrades** (`UpgradeCatalog`): a pasta `<raça>/research` de `upgrade.json` (British Africa junta a de `british`),
+  com custo e `ResearchSeconds`; sem placeholders "!" e o que já é base. **De esquadrão**: `UpgradeCatalog.ForSquad` lê
+  o `squad_upgrade_ext` de cada squad (o mesmo nome pode ter preços diferentes em squads diferentes). Nos replays,
+  upgrade de esquadrão vem como `SCMD_Upgrade` sem pbgid.
+- **Battlegroups** (`BattlegroupCatalog`): a árvore de `upgrade.json` (`<raça>/battlegroups/<pasta>`, na própria pasta
+  ou em `left`/`right`): custo em CP, pré-requisitos e exclusões; `Legal` deixa só a ordem que o jogo permite.
+  `UnitsWith` tira o que só **outro** battlegroup dá (call-ins da pasta dele e squads cuja produção exige um upgrade
+  dele). **Squad que um prédio produz não sai** só porque outro battlegroup também o traz por call-in
+  (`Battlegroup.ProductionGated`). Call-ins com outro nome (ex.: "Towed ML 4.2-inch Heavy Mortar" →
+  "ML 4.2-inch Heavy Mortar Team") são casados pelo squad que a ability referencia (`Battlegroup.CallIns`). Sem nome no
+  `screen_name`, ou com nome repetido, vale o nome da pasta.
+- **Retratos do jogo instalado** (`GameAssets`): o `icon_name` do sbps é `ui/icons/<icon_name>.rrtex` dentro de
+  `anvil/archives/UI.sga`. `SgaArchive` lê o índice do .sga **só leitura** (layout portado do `ArchiveReader` do
+  AOEMods.Essence, MIT — o pacote NuGet não é usado). `RrtexDecoder` decodifica o RRTEX (formato do
+  coh3-image-extractor, MIT): TMAN = 7 ints (versão, largura, altura, ?, ?, compressão 28=BC7/22=BC3/18-19=BC1, mips) +
+  1 byte + int + nº de chunks + pares (descomprimido, comprimido); TDAT = int + chunks zlib; depois um header de mip de
+  16 bytes e os blocos BC (BCnEncoder.Net, MIT). `PngWriter` grava PNG RGBA. Cache em `%LOCALAPPDATA%\coh3-scout\icons\`.
+  A pasta do jogo vem de `Game:InstallPath` ou das bibliotecas Steam do `libraryfolders.vdf` (`GameInstallLocator`).
+
+## Hospedagem
+
+O site roda num serviço que escala a zero, com Firestore, atrás de um Cloudflare Worker que serve o domínio. O CI/CD e a
+configuração de infraestrutura ficam num repositório **privado** à parte: este repositório tem só o código.
+
+- **Catálogo em arquivo**: `--export-catalog <arquivo>` grava o catálogo (~100 KB) e, ao lado, `pbgids.json` (nomes dos
+  pbgids para importar replays), e sai; com `Site:CatalogFile` o site lê esses arquivos e nunca baixa o `coh3-data`
+  (~64 MB de memória, partida em ~1 s). `--portraits <pasta>` exporta também os retratos (precisa do jogo instalado).
+- **Armazenamento** (`IBuildStore`): `BuildStore` (SQLite, local) e `FirestoreBuildStore` (`Site:Store` = `firestore`,
+  `Site:FirestoreProject`): coleção `builds` (passos num JSON só; contagem de likes no documento) e subcoleção
+  `builds/{id}/likes`. Like/unlike/edição em **transação**. `FirestoreBuildStoreTests` roda o `BuildStoreContract` só
+  com emulador:
+  `docker run -d -p 8085:8085 gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators gcloud emulators firestore start --host-port=0.0.0.0:8085`
+  e `FIRESTORE_EMULATOR_HOST=localhost:8085`.
+- **Proxy**: `Site:BehindProxy` liga `UseForwardedHeaders` com `ForwardLimit = 1` — vale a última entrada do
+  `X-Forwarded-For`, a que o front-end da hospedagem acrescenta.
+- **Domínio e IP do visitante** (`EdgeProxy`): atrás do Worker, a hospedagem vê o IP da Cloudflare. O Worker manda o do
+  visitante em `X-Client-IP`, e o site só acredita nele (`Site:EdgeZone` = `coh3builds.com`) quando `CF-Worker` = a zona
+  (a Cloudflare põe esse cabeçalho e um Worker não muda) **e** a conexão vem das faixas publicadas da Cloudflare (lista
+  fixa no código). Se a Cloudflare mudar as faixas, o log avisa.
+- **Armadilhas já vistas**: a chave dos likes (`Site:LikeKey`, base64) pode chegar com BOM/quebra de linha de um secret
+  gravado no Windows — `ParseLikeKey` tira; com CPU só durante requisição, a tarefa que semeia os builds de base só anda
+  quando chega uma requisição; um `PUT` sem corpo precisa de `Content-Length: 0` em alguns front-ends.
+
+## Parser de replay (`tools/replay-cli`)
+
+- Depende só do crate [`vault`](https://github.com/ryantaylor/vault) (MIT), **versão fixada em `=11.0.1`** no
+  `Cargo.toml` — nunca usar `^`/`~` aqui: uma atualização do `vault` pode mudar o shape do JSON serializado sem aviso.
+- A maioria dos comandos cai no variante genérico `Unknown`, que só carrega `{ tick, index, action_type }` — **sem
+  pbgid**: upgrades de território, `SCMD_Upgrade` (upgrade de esquadrão), emplacements. Para esses só sabemos
+  **quando**, não **qual**.
+- O sinal estruturado do build order é `BuildSquad` (`{ tick, index, pbgid, source_identifier }`), mais
+  `BuildGlobalUpgrade`, `SelectBattlegroup(Ability)` e `UseBattlegroupAbility`/`UseAbility`. Existem também
+  `CancelProduction`/`CancelConstruction` estruturados.
+- **`ReplayBuildOrder`** (`Coh3Builds.GameData.Preprocessing`, determinístico): tira ruído de câmera/bookkeeping
+  (`DCMD_CameraTrack`, `DCMD_COUNT`), monta o build order nomeado de cada jogador (via `IBlueprintNameResolver`; nome
+  desconhecido vira `pbgid:<n>`), tempos a **8 ticks/s** (`TicksPerSecond`, convenção do motor, não confirmada
+  oficialmente para o CoH3), `IsUnitProduction` para `BuildSquad` e call-ins de battlegroup
+  (`cost_to_player.popcap > 0`, `BlueprintIndexEntry.CallsInUnit`), desbloqueio de battlegroup com o prefixo
+  `UnlockPrefix` ("Battlegroup unlock: ", porque tem o mesmo nome do que desbloqueia) e o modo (`GameMode`: "2v2", ou
+  "2v1" para times desiguais, IA incluída).
+  **Unidades e upgrades cancelados na fila** (`CancelledQueueItems`): o `CancelProduction` traz `source_identifier` (o
+  prédio) e `queue_index`, que **não** é a posição na fila atual: conta, a partir de 1, cada `BuildSquad` e
+  `BuildGlobalUpgrade` enfileirado naquele prédio desde o início. Conferido em 149 cancelamentos reais (todos apontam
+  para um item de no máximo 60 s antes). O item cancelado sai do build order.
+  **Ordem de construção cancelada** (`DropCancelledConstructions`): o `CancelConstruction` só traz o id da construção
+  no mapa, então sai a ordem seguida de cancelamento e de nova ordem da mesma base em até 60 s (um 2º bunker igual sem
+  cancelamento fica).
+- `matchhistory_id` é `null` fora de automatch, `battlegroup` é `null` se o jogador nunca escolheu, `steam_id`/
+  `profile_id` são `null` para a CPU, e `AITakeover` só tem `tick`. Formato inesperado vira `ReplayParseException`.
+- O `timestamp` do replay **não tem formato garantido** (`dd/MM` ou `MM/dd` conforme o locale de quem gravou):
+  `ReplayData.Timestamp` fica como `string` bruta — nunca fazer `DateTime.Parse` ingênuo nele.
+- `cohlib` (outra lib do mesmo autor) foi **descartado**: não tem `LICENSE` ("todos os direitos reservados" por
+  padrão). A classificação do build order é feita em C#.
+
+## Tabela de blueprint IDs (pbgid → nome)
+
+- **Fonte**: [`cohstats/coh3-data`](https://github.com/cohstats/coh3-data) (MIT, copyright COH Stats 2023):
+  `ebps.json`, `sbps.json`, `upgrade.json`, `abilities.json` e `locales/en-locstring.json` (~40k strings; o
+  `locstring.json` da raiz, ~11k, é fallback). Tags `v<patch>-<revisão>` (ex. `v3.0.4-1`), servidas em
+  `https://data.coh3stats.com/cohstats/coh3-data/<tag>/data/<arquivo>`.
+- O `.rec` não carrega a versão semver, só um **build number interno** (ex.: `50313`), e não existe tabela pública build
+  number → semver. **Decisão**: `CohDataBlueprintNameResolver` sempre usa a tag **mais recente** e marca
+  `IsExactPatchMatch = false`.
+- **Fallback de nome**: quando o locstring não tem o pbgid, usa o nome técnico do blueprint (ex.: `polish_cavalry_uk`).
+- **Armadilha**: um squad tem vários `screen_name` (o `squad_reinforce_ext` diz "Reinforce" e vem antes do
+  `squad_ui_ext`), então a extensão cujo `template_reference` termina em `ui_ext` é procurada primeiro.
+- **Cache de dois níveis**: os JSONs brutos em `%LOCALAPPDATA%\coh3-scout\coh3-data\<tag>\` (~230 MB) e um mapa achatado
+  `pbgid-map-v6-<tag>.json` em `%LOCALAPPDATA%\coh3-scout\blueprint-cache\`. O `v6` é a versão das regras de scan
+  (`FlattenedCachePrefix`): **suba esse número sempre que mudar como o índice é montado**, senão um mapa velho continua
+  sendo reusado.
+- **Rate limit do GitHub**: a tag mais recente vem da API do GitHub sem autenticação (60 req/hora por IP). Se falhar,
+  cai para a tag mais recente já cacheada, com aviso; só lança erro sem cache nenhum. Resolver a tag **uma vez por
+  instância** do resolver.
+- **Fase futura (adiada)**: mapear o `Timestamp` contra uma tabela própria de datas de patch para usar a tag exata (a
+  técnica do coh3stats, GPL-3.0 — só a técnica, nunca código/tabela de lá). Depende de resolver a ambiguidade
+  `dd/MM`/`MM/dd`.
+
+## Licenças de terceiros em uso
+
+| Dependência | Licença | Uso |
+|---|---|---|
+| `vault` (Rust) | MIT | parsing do `.rec` em `tools/replay-cli` |
+| `cohstats/coh3-data` | MIT | tabela pbgid → nome e catálogo, por patch |
+| `BCnEncoder.Net` (.NET) | MIT | decodificar BC7/BC3/BC1 dos ícones do jogo (`RrtexDecoder`) |
+| `Google.Cloud.Firestore` (.NET) | Apache-2.0 | armazenamento no ar |
+| `Microsoft.Data.Sqlite` (.NET) | MIT | armazenamento local |
+| `AOEMods.Essence` | MIT | **não é dependência** — só portamos o layout do índice .sga para `SgaArchive` |
+| `cohstats/coh3-image-extractor` | MIT | **não é dependência** — referência do formato RRTEX |
+| arte do jogo (Relic/SEGA) | proprietária | lida do `UI.sga` do jogo instalado; nunca no repositório |
+| `cohlib` | nenhuma declarada | **não usar** |
+| `coh3-stats` (site, cohstats) | GPL-3.0 | **não é dependência** — só a técnica de data→patch, sem copiar código |
+
+## Privacidade
+
+- Replays enviados ao site são lidos e apagados na hora; os nomes voltam só para quem enviou. Nada de IP guardado:
+  só HMACs (likes, rede de quem criou um build).
+- Não logar nomes, Steam IDs, profile ids, senhas, tokens nem texto do formulário de contato.
+- Nada de nome de jogador real nos `alarm-builds/` nem nos testes; nenhum `.rec`, catálogo exportado ou retrato no
+  repositório.

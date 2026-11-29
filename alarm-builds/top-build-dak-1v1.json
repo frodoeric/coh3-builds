@@ -1,0 +1,38 @@
+{
+  "title": "DAK 1v1 · Fire Support, Panzer follow-up (top build, any battlegroup)",
+  "myFaction": "AfrikaKorps",
+  "notes": "Fire Support Elements into Panzerarmee Kommand is the most played DAK build in 1v1 at 1800+ average rating on cohdb that wins more than it loses (54-46 on 3.0.2-3.0.3). Times are the medians of four public 1v1 wins (3.0.1-3.0.2) by a top-ranked player, against 1600-2200 opponents. The source games often took the le.IG 18 and the Pak 38 as Mechanized Groups; the catalog only has the towed guns, so this build uses those. Battlegroup call-ins are left out (the source games brought a light tank around 8:30). From 24:00 a suggested loop (not from the replays) repeats every 3:00.",
+  "steps": [
+    { "at": "0:02", "unitName": "Kradschützen Motorcycle Team", "quantity": 1 },
+    { "at": "0:20", "unitName": "Panzergrenadier Squad", "quantity": 1 },
+    { "at": "1:00", "unitName": "Pick your battlegroup now. Its call-ins are not in this build: add them when you have the command points.", "unitNamePt": "Escolha seu battlegroup agora. As unidades dele não estão neste build: chame quando tiver os pontos de comando.", "kind": "note" },
+    { "at": "1:30", "unitName": "Panzergrenadier Squad", "quantity": 1 },
+    { "at": "2:39", "unitName": "Panzergrenadier Squad", "quantity": 1 },
+    { "at": "3:17", "unitName": "Light Support Kompanie", "kind": "building" },
+    { "at": "3:53", "unitName": "Improved Base Logistics", "kind": "upgrade" },
+    { "at": "5:29", "unitName": "MG34 Team", "quantity": 1 },
+    { "at": "5:43", "unitName": "Fire Support Elements", "kind": "upgrade" },
+    { "at": "7:00", "unitName": "le.IG 18 Support Gun Team", "quantity": 1 },
+    { "at": "8:30", "unitName": "Command points: call in your battlegroup's first unit about now.", "unitNamePt": "Pontos de comando: chame a primeira unidade do seu battlegroup por agora.", "kind": "note" },
+    { "at": "9:26", "unitName": "Pak 38 Anti-tank Gun Team", "quantity": 1 },
+    { "at": "12:05", "unitName": "Bolstered Panzergrenadiers", "kind": "upgrade" },
+    { "at": "15:57", "unitName": "Panzerarmee Kommand", "kind": "building" },
+    { "at": "18:26", "unitName": "Panzer III L Medium Tank", "quantity": 1 },
+    {
+      "at": "20:00", "unitName": "Choice", "kind": "choice",
+      "options": [
+        { "if": "entrenched", "unitName": "Walking Stuka Rocket Launcher", "quantity": 1 }
+      ]
+    },
+    { "at": "22:20", "unitName": "Panzer III L Medium Tank", "quantity": 1 },
+    {
+      "at": "24:00", "unitName": "Choice", "kind": "choice",
+      "options": [
+        { "if": "armor", "unitName": "Pak 38 Anti-tank Gun Team", "quantity": 1 },
+        { "if": "otherwise", "unitName": "Panzer III L Medium Tank", "quantity": 1 }
+      ]
+    },
+    { "at": "25:00", "unitName": "Reinforce, repair the tanks and spend munitions before the next push.", "unitNamePt": "Reforce, conserte os tanques e gaste munição antes do próximo avanço.", "kind": "note" }
+  ],
+  "loop": { "from": "24:00", "every": "3:00" }
+}

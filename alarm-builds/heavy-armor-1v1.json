@@ -1,0 +1,44 @@
+{
+  "title": "Heavy Armor 1v1 · a top-3 player's win on 3.0.2",
+  "myFaction": "British",
+  "battlegroup": "Heavy Armor Battlegroup",
+  "notes": "Taken from a public cohdb replay: a 44-minute 1v1 win on patch 3.0.2 by the #2 British 1v1 player (Heavy Armor 143-22 in 1v1), against the #1. Same opening as in that player's other British games since 3.0: Royal Engineers first, three Infantry Sections around a Dingo, Platoon Command Post near 5:45, Infantry Training and grenades at 7:00. Battlegroup unlocks have no fixed time; the notes say when they were taken. From 38:00 a suggested loop (not from the replay) repeats every 3:00.",
+  "steps": [
+    { "at": "0:04", "unitName": "Royal Engineer Section", "quantity": 1 },
+    { "at": "0:06", "unitName": "Section Command Post", "kind": "building" },
+    { "at": "0:45", "unitName": "Infantry Section", "quantity": 1 },
+    { "at": "1:45", "unitName": "Dingo Light Scout Car", "quantity": 1 },
+    { "at": "2:43", "unitName": "Infantry Section", "quantity": 1 },
+    { "at": "3:41", "unitName": "Infantry Section", "quantity": 1 },
+    { "at": "5:45", "unitName": "Platoon Command Post", "kind": "building" },
+    { "at": "7:04", "unitName": "Infantry Training", "kind": "upgrade" },
+    { "at": "7:12", "unitName": "Grenade Package", "kind": "upgrade" },
+    { "at": "8:13", "unitName": "Field Infirmary", "kind": "building" },
+    { "at": "9:25", "unitName": "Infantry Section", "quantity": 1 },
+    { "at": "10:50", "unitName": "Command points: pick Heavy Armor and take Light Vehicle Withdraw and Refit.", "unitNamePt": "Pontos de comando: escolha Heavy Armor e pegue Light Vehicle Withdraw and Refit.", "kind": "note" },
+    { "at": "10:56", "unitName": "6-pounder Anti-tank Gun Team", "quantity": 1 },
+    { "at": "11:22", "unitName": "Vickers Machine Gun Team", "quantity": 1 },
+    { "at": "12:21", "unitName": "Command points: Engineer Detachments, then unlock the Crusader AA Medium Tank.", "unitNamePt": "Pontos de comando: Engineer Detachments, depois desbloqueie o Crusader AA.", "kind": "note" },
+    { "at": "13:42", "unitName": "Company Command Post", "kind": "building" },
+    { "at": "15:36", "unitName": "Crusader II Medium Tank", "quantity": 1 },
+    { "at": "16:46", "unitName": "Team Weapon Training", "kind": "upgrade" },
+    { "at": "17:12", "unitName": "Command points: Recon Artillery now, Forward Repair Assembly next, near 18:45.", "unitNamePt": "Pontos de comando: Recon Artillery agora, Forward Repair Assembly em seguida, perto de 18:45.", "kind": "note" },
+    { "at": "19:07", "unitName": "6-pounder Anti-tank Gun Team", "quantity": 1 },
+    { "at": "20:50", "unitName": "Crusader AA Medium Tank", "quantity": 1 },
+    { "at": "25:09", "unitName": "Royal Engineer Section", "quantity": 1 },
+    { "at": "28:45", "unitName": "Command points: unlock the Churchill Black Prince and call it in.", "unitNamePt": "Pontos de comando: desbloqueie o Churchill Black Prince e chame-o.", "kind": "note" },
+    { "at": "28:50", "unitName": "Churchill Black Prince Heavy Tank", "quantity": 1 },
+    { "at": "31:29", "unitName": "Unlock M3 Grant Medium Tanks", "kind": "upgrade" },
+    { "at": "32:32", "unitName": "M3 Grant Medium Tank", "quantity": 1 },
+    { "at": "37:14", "unitName": "Armored Vehicle Training", "kind": "upgrade" },
+    {
+      "at": "38:00", "unitName": "Choice", "kind": "choice",
+      "options": [
+        { "if": "armor", "unitName": "6-pounder Anti-tank Gun Team", "quantity": 1 },
+        { "if": "otherwise", "unitName": "M3 Grant Medium Tank", "quantity": 1 }
+      ]
+    },
+    { "at": "39:00", "unitName": "Recon Artillery on their AT guns, then repair the tanks with the engineers.", "unitNamePt": "Recon Artillery nos canhões antitanque deles, depois conserte os tanques com os engenheiros.", "kind": "note" }
+  ],
+  "loop": { "from": "38:00", "every": "3:00" }
+}

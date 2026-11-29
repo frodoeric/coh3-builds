@@ -1,0 +1,32 @@
+{
+  "title": "Wehrmacht 1v1 · Panzergrenadier Kompanie, Panzer (top build, any battlegroup)",
+  "myFaction": "Wehrmacht",
+  "notes": "Panzergrenadier Kompanie into Panzer Kompanie is the most played Wehrmacht build in 1v1 at 1800+ average rating on cohdb (32-26 on 3.0.2-3.0.3). Times are the medians of four public 1v1 wins (3.0.2-3.0.3) by a top-ranked player, against 1900-2200 opponents; the opening was the same to within 15 seconds in all four. Battlegroup call-ins are left out (the source games brought one around 9:00-11:00 and a heavy tank late). Side Skirts came near 27:00; here they come before the loop. From 22:00 a suggested loop (not from the replays) repeats every 3:00.",
+  "steps": [
+    { "at": "0:02", "unitName": "Pioneer Squad", "quantity": 1 },
+    { "at": "0:03", "unitName": "Infanterie Kompanie", "kind": "building" },
+    { "at": "0:25", "unitName": "Grenadier Squad", "quantity": 1 },
+    { "at": "1:00", "unitName": "Pick your battlegroup now. Its call-ins are not in this build: add them when you have the command points.", "unitNamePt": "Escolha seu battlegroup agora. As unidades dele não estão neste build: chame quando tiver os pontos de comando.", "kind": "note" },
+    { "at": "1:15", "unitName": "Grenadier Squad", "quantity": 1 },
+    { "at": "2:15", "unitName": "Grenadier Squad", "quantity": 1 },
+    { "at": "2:46", "unitName": "Infanterie Officer Quarters", "kind": "upgrade" },
+    { "at": "3:50", "unitName": "MG 42 Machine Gun Team", "quantity": 1 },
+    { "at": "5:18", "unitName": "Panzergrenadier Kompanie", "kind": "building" },
+    { "at": "6:34", "unitName": "Medical Bunker", "kind": "building" },
+    { "at": "7:00", "unitName": "Pak 40 Anti-tank Gun Team", "quantity": 1 },
+    { "at": "9:45", "unitName": "Command points: call in your battlegroup's first unit about now.", "unitNamePt": "Pontos de comando: chame a primeira unidade do seu battlegroup por agora.", "kind": "note" },
+    { "at": "13:06", "unitName": "Panzer Kompanie", "kind": "building" },
+    { "at": "17:38", "unitName": "Panzer IV Medium Tank", "quantity": 1 },
+    { "at": "20:26", "unitName": "Pak 40 Anti-tank Gun Team", "quantity": 1 },
+    { "at": "21:00", "unitName": "Side Skirts", "kind": "upgrade" },
+    {
+      "at": "22:00", "unitName": "Choice", "kind": "choice",
+      "options": [
+        { "if": "armor", "unitName": "Pak 40 Anti-tank Gun Team", "quantity": 1 },
+        { "if": "otherwise", "unitName": "Panzer IV Medium Tank", "quantity": 1 }
+      ]
+    },
+    { "at": "22:45", "unitName": "Reinforce, repair the tanks and spend munitions before the next push.", "unitNamePt": "Reforce, conserte os tanques e gaste munição antes do próximo avanço.", "kind": "note" }
+  ],
+  "loop": { "from": "22:00", "every": "3:00" }
+}
