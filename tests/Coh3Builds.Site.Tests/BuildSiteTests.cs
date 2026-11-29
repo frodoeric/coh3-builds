@@ -117,11 +117,30 @@ public sealed class ModeTests
         Assert.Contains(BuildValidator.Validate(Input(mode), BuildValidatorTests.Catalog).Errors, e => e.Contains("mode"));
 
     [Fact]
-    public void Base_builds_read_their_mode()
+    public void Base_builds_read_their_mode_and_patch()
     {
-        var input = BaseBuilds.Read(JsonNode.Parse("""{ "title": "Heavy Armor", "myFaction": "British", "mode": "2v2", "steps": [] }""")!);
-        Assert.Equal("2v2", input.Mode);
+        var input = BaseBuilds.Read(JsonNode.Parse("""{ "title": "Heavy Armor", "myFaction": "British", "mode": "2v2", "patch": "3.0.2", "steps": [] }""")!);
+        Assert.Equal(("2v2", "3.0.2"), (input.Mode, input.Patch));
     }
+
+    [Theory]
+    [InlineData("3.0.4", true)]
+    [InlineData("3.0", true)]
+    [InlineData("10.12.100", true)]
+    [InlineData("3", false)]
+    [InlineData("v3.0.4", false)]
+    [InlineData("3.0.4.1", false)]
+    [InlineData("3.0.4-1", false)]
+    [InlineData("1234567.12345", false)] // 13 characters
+    public void A_patch_is_written_like_3_0_4(string patch, bool valid)
+    {
+        var errors = BuildValidator.Validate(Input(null) with { Patch = patch }, BuildValidatorTests.Catalog).Errors;
+        Assert.Equal(valid, !errors.Any(e => e.Contains("patch")));
+    }
+
+    [Fact]
+    public void An_empty_patch_is_none() =>
+        Assert.Null(BuildValidator.Validate(Input(null) with { Patch = "  " }, BuildValidatorTests.Catalog).Clean.Patch);
 }
 
 public sealed class TextStepTests
@@ -293,6 +312,23 @@ public abstract class BuildStoreContract
 
         store.Update(duel.Id, token, Input("Duel"), Now);
         Assert.Null(store.Get(duel.Id)!.Mode);
+    }
+
+    [SkippableFact]
+    public void The_patch_is_saved_changed_and_cleared()
+    {
+        var store = NewStore();
+        var (build, token) = store.Create(Input() with { Patch = "3.0.2" }, Now);
+        Assert.Equal("3.0.2", store.Get(build.Id)!.Patch);
+
+        store.Update(build.Id, token, Input() with { Patch = "3.0.4" }, Now);
+        Assert.Equal("3.0.4", store.Get(build.Id)!.Patch);
+        store.Update(build.Id, token, Input(), Now);
+        Assert.Null(store.Get(build.Id)!.Patch);
+
+        store.UpsertBase("patched", Input("Base", vs: null) with { Patch = "3.0.1" }, Now);
+        store.UpsertBase("patched", Input("Base", vs: null) with { Patch = "3.0.3" }, Now);
+        Assert.Equal("3.0.3", Assert.Single(store.List(null, null, null), b => b.IsBase).Patch);
     }
 
     [SkippableFact]
@@ -725,7 +761,7 @@ public sealed class BuildStoreTests : BuildStoreContract, IDisposable
         var store = NewStore();
 
         var old = store.Get("old1")!;
-        Assert.Equal(("Old build", null, null), (old.Title, old.Loop, old.Mode));
+        Assert.Equal(("Old build", null, null, null), (old.Title, old.Loop, old.Mode, old.Patch));
         var (build, _) = store.Create(Input() with { Loop = new BuildLoop(1200, 180) }, Now);
         Assert.Equal(new BuildLoop(1200, 180), store.Get(build.Id)!.Loop);
     }

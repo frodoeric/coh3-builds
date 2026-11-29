@@ -9,6 +9,8 @@ const MODES = ['1v1', '2v2', '3v3', '4v4'];
 const CATEGORIES = [['infantry', 'Infantry'], ['team_weapons', 'Support weapons'], ['vehicles', 'Vehicles']];
 const app = document.getElementById('app');
 let catalog = null;
+/** What /api/site says once per page load: { currentPatch: "3.0.4" } (null when the server does not say). */
+let site = { currentPatch: null };
 let alarm = null;
 let flash = null; // one-time message for the next page
 // When the visitor last scrolled by hand: following the next step waits a while after that.
@@ -224,6 +226,26 @@ function stepLabel(step) {
 
 const tag = (text, cls = '', title = null) => h('span', { class: 'tag' + (cls ? ' ' + cls : ''), title }, text);
 
+const PATCH_PATTERN = /^\d+\.\d+(\.\d+)?$/;
+/** Compares two patches numerically ("3.0.10" > "3.0.9"; "3.0" = "3.0.0"): negative when a is older. */
+function comparePatch(a, b) {
+  const pa = a.split('.').map(Number), pb = b.split('.').map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (d !== 0) return d;
+  }
+  return 0;
+}
+const isOutdated = build => !!(build.patch && site.currentPatch && comparePatch(build.patch, site.currentPatch) < 0);
+
+/** The patch a build was made for; an older one than the site's is flagged. */
+function patchTag(build) {
+  if (!build.patch) return null;
+  return isOutdated(build)
+    ? tag(`${build.patch} · possibly outdated`, 'outdated', 'Made for an older patch: a balance change may have changed this build.')
+    : tag(build.patch, 'patch', `Made for patch ${build.patch}`);
+}
+
 /** Small chips with what a build is for (mode, faction, battlegroup, opponent), so the title only names the strategy. */
 function buildTags(build) {
   return h('div', { class: 'tags' },
@@ -231,6 +253,7 @@ function buildTags(build) {
     tag(FACTION_LABEL[build.faction] ?? build.faction, 'faction'),
     tag(build.battlegroup ?? 'any battlegroup', build.battlegroup ? '' : 'any'),
     tag(build.vsFaction ? `vs ${FACTION_LABEL[build.vsFaction] ?? build.vsFaction}` : 'vs any', build.vsFaction ? '' : 'any'),
+    patchTag(build),
     build.loop ? tag(`↻ loop from ${clock(build.loop.from)}`, 'any', loopText(build.loop)) : null);
 }
 
@@ -573,9 +596,9 @@ async function editorPage({ id, from }) {
   const byAccount = !id || !!source.ownerUsername;
   const draft = source
     ? { title: id ? source.title : `${source.title} (custom)`.slice(0, 80), author: id ? source.author : p.author, mode: source.mode ?? '', faction: source.faction,
-        battlegroup: source.battlegroup ?? '', vsFaction: source.vsFaction ?? '', notes: source.notes ?? '', steps: structuredClone(source.steps),
+        battlegroup: source.battlegroup ?? '', vsFaction: source.vsFaction ?? '', patch: source.patch ?? '', notes: source.notes ?? '', steps: structuredClone(source.steps),
         loop: source.loop ? { ...source.loop } : null }
-    : { title: '', author: p.author, mode: MODES.includes(p.mode) ? p.mode : '', faction: p.faction || 'British', battlegroup: p.battlegroup || '', vsFaction: '', notes: '', steps: [], loop: null };
+    : { title: '', author: p.author, mode: MODES.includes(p.mode) ? p.mode : '', faction: p.faction || 'British', battlegroup: p.battlegroup || '', vsFaction: '', patch: site.currentPatch ?? '', notes: '', steps: [], loop: null };
 
   // Unsaved work from before (reload, closed tab, new site version) comes back; only changes are kept.
   const key = draftKey({ id, from });
@@ -831,7 +854,9 @@ async function editorPage({ id, from }) {
     errorsEl.replaceChildren();
     // A build of an account shows the account's nickname (the server sets it); only a build from before accounts keeps a typed name.
     const author = byAccount ? me?.nickname ?? '' : draft.author;
-    const body = JSON.stringify({ ...draft, author, mode: draft.mode || null, battlegroup: draft.battlegroup || null, vsFaction: draft.vsFaction || null, notes: draft.notes || null });
+    const patch = (draft.patch ?? '').trim();
+    if (patch && !PATCH_PATTERN.test(patch)) { errorsEl.replaceChildren(h('p', { class: 'error' }, 'The patch is written like 3.0.4 (or left empty).')); return; }
+    const body = JSON.stringify({ ...draft, author, mode: draft.mode || null, patch: patch || null, battlegroup: draft.battlegroup || null, vsFaction: draft.vsFaction || null, notes: draft.notes || null });
     try {
       if (id) {
         await api(`/api/builds/${id}`, { method: 'PUT', body, headers: token ? { 'X-Edit-Token': token } : {} });
@@ -877,6 +902,10 @@ async function editorPage({ id, from }) {
           h('label', { class: 'field' }, 'Opponent', factionSelect(draft.vsFaction, v => { draft.vsFaction = v; }, { allowAny: true, anyLabel: 'Any' })),
           h('label', { class: 'field' }, 'Faction', factionSelect(draft.faction, v => { draft.faction = v; draft.battlegroup = ''; renderBattlegroup(); renderSteps(); renderPalette(); })),
           h('label', { class: 'field' }, 'Battlegroup', bgHolder),
+          h('label', { class: 'field' }, 'Game patch',
+            h('input', { type: 'text', value: draft.patch ?? '', maxlength: 12, placeholder: site.currentPatch ?? '3.0.4', inputmode: 'decimal',
+              oninput: e => { draft.patch = e.target.value; } }),
+            h('span', { class: 'hint' }, site.currentPatch ? `The patch you made it for. Current: ${site.currentPatch}.` : 'The patch you made it for.')),
           textField('Notes (optional)', 'notes', { max: 1000, wide: true, multiline: true })),
         h('h2', {}, 'Steps'), stepsEl, loopEl, errorsEl,
         h('div', { class: 'row' }, h('button', { class: 'btn primary big', onclick: save }, id ? 'Save' : 'Publish'),
@@ -1134,6 +1163,8 @@ async function importPage() {
         author: me.nickname, faction: player.faction, battlegroup: player.battlegroup ?? '',
         // The replay's mode when it is a regular one (an uneven "2v1" leaves it for any mode).
         mode: MODES.includes(replay.mode) ? replay.mode : '',
+        // The replay does not say its patch; a replay being imported is almost always from the current one.
+        patch: site.currentPatch ?? '',
         // A 1v1: the build is against that faction.
         vsFaction: opponents.length === 1 ? opponents[0].faction : '',
         notes: `Imported from a replay on ${replay.map} (${replay.mode}, ${clock(replay.durationSeconds)}).`,
@@ -1275,5 +1306,9 @@ window.addEventListener('hashchange', () => {
 });
 // Voices load asynchronously in some browsers; asking early warms the list up.
 speechSynthesis.getVoices();
+/** The site's settings, once (the current patch); without them builds simply show no "outdated" flag. */
+async function loadSite() {
+  try { site = { ...site, ...(await api('/api/site')) }; } catch { }
+}
 // Who is logged in first: the editor and the build page depend on it.
-loadMe().finally(route);
+Promise.all([loadMe(), loadSite()]).finally(route);

@@ -130,7 +130,7 @@ de cada script na página para o navegador nunca usar uma cópia velha.
   por hora por IP e um campo escondido (`website`) que bots preenchem (mesma resposta, nada guardado).
 - **Builds de base** = `alarm-builds/*.json` (`BaseBuilds`, `seed_key` = nome do arquivo, atualizados quando o arquivo
   muda, validados como os do visitante; o que não passa vai para o log). Formato:
-  `{title, myFaction, mode?, vsFaction?, battlegroup?, loop?, steps:[{at:"m:ss", unitName, unitNamePt?, quantity, kind, squad, options}]}`.
+  `{title, myFaction, mode?, patch?, vsFaction?, battlegroup?, loop?, steps:[{at:"m:ss", unitName, unitNamePt?, quantity, kind, squad, options}]}`.
   Sem nome de jogador nos arquivos (só "jogador do top"); desbloqueios de battlegroup entram como passos `note`.
   `top-build-*-1v1.json` não têm `battlegroup` (aparecem com qualquer filtro). **Não existe fonte pública de builds**
   (coh3stats/cohstats não têm dataset de build order; o cohdb mostra o build de cada replay, sem API nem licença):
@@ -141,6 +141,13 @@ de cada script na página para o navegador nunca usar uma cópia velha.
   na coluna `mode` (SQLite, via `AddColumn`) e no campo `mode` (Firestore; documento sem ele = qualquer modo). A lista tem o
   filtro **Mode** primeiro (`GET /api/builds?mode=`; build sem modo aparece em todos os filtros). Builds de base têm
   `"mode"` no JSON; "Use this build" de um replay põe o modo do replay quando é 1v1..4v4 (um "2v1" fica sem modo).
+- **Patch do jogo por build**: campo opcional `patch` ("3.0.4"; `^\d+\.\d+(\.\d+)?$`, até 12 caracteres,
+  `BuildValidator.ValidPatch`), coluna `patch` (SQLite) e campo `patch` (Firestore). O patch atual vem de
+  `Site:CurrentPatch` (`appsettings.json`) e a página o lê uma vez em `GET /api/site` → `{ "currentPatch": "3.0.4" }`.
+  Chip com o patch; mais velho que o atual (comparado número a número, `comparePatch`) vira "3.0.2 · possibly outdated"
+  com tooltip. Editor: campo de texto, padrão = patch atual num build novo (cópia e edição mantêm o do build). Importado de
+  replay = patch atual. Builds de base: `"patch"` no JSON, tirado das notas (o mais novo citado). **A cada patch do jogo,
+  troque `Site:CurrentPatch`** (no ar, a configuração do deploy, que fica no repositório privado, pode sobrescrever).
 - **Alarme no navegador** (`alarm.js`, porta do alarme desktop original): `speechSynthesis` e bipes por WebAudio. Cada
   unidade de um passo é pedida um tempo de build depois da anterior (30 s se desconhecido). **Voz**: `voicesFor` põe
   primeiro as neurais ("Natural"/"Online", Edge), depois as do Google (Chrome), por último as do Windows. Seletor

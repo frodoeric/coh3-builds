@@ -1,6 +1,7 @@
 {
   "title": "Panzergrenadier Kompanie — Panzer",
   "mode": "1v1",
+  "patch": "3.0.3",
   "myFaction": "Wehrmacht",
   "notes": "Panzergrenadier Kompanie into Panzer Kompanie is the most played Wehrmacht build in 1v1 at 1800+ average rating on cohdb (32-26 on 3.0.2-3.0.3). Times are the medians of four public 1v1 wins (3.0.2-3.0.3) by a top-ranked player, against 1900-2200 opponents; the opening was the same to within 15 seconds in all four. Battlegroup call-ins are left out (the source games brought one around 9:00-11:00 and a heavy tank late). Side Skirts came near 27:00; here they come before the loop. From 22:00 a suggested loop (not from the replays) repeats every 3:00.",
   "steps": [

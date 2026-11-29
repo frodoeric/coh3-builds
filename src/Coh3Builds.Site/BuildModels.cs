@@ -28,9 +28,10 @@ public sealed record BuildLoop(int From, int Every);
 /// <summary>What a client sends to create or change a build.</summary>
 /// <param name="Loop">Optional: repeat the last steps (<see cref="BuildLoop"/>).</param>
 /// <param name="Mode">"1v1", "2v2", "3v3" or "4v4" (<see cref="BuildValidator.Modes"/>); null = any mode.</param>
+/// <param name="Patch">The game patch it was made for ("3.0.4"); null = not said.</param>
 public sealed record BuildInput(
     string Title, string Author, string Faction, string? Battlegroup, string? VsFaction, string? Notes, IReadOnlyList<BuildStep> Steps,
-    BuildLoop? Loop = null, string? Mode = null);
+    BuildLoop? Loop = null, string? Mode = null, string? Patch = null);
 
 /// <summary>A saved build. <paramref name="IsBase"/>: shipped with the site (alarm-builds/), not written by a visitor.</summary>
 /// <param name="OwnerUsername">The account that published it (its profile is #/u/&lt;username&gt;); null for base builds and
@@ -40,7 +41,7 @@ public sealed record Build(
     string Id, string Title, string Author, string Faction, string? Battlegroup, string? VsFaction, string? Notes,
     IReadOnlyList<BuildStep> Steps, bool IsBase, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, int Likes = 0, BuildLoop? Loop = null,
     string? OwnerUsername = null, [property: System.Text.Json.Serialization.JsonIgnore] string? OwnerId = null,
-    string? Mode = null);
+    string? Mode = null, string? Patch = null);
 
 /// <summary>
 /// Checks a build before it is saved: sizes, factions, and that every unit, building and upgrade
@@ -48,7 +49,7 @@ public sealed record Build(
 /// the game allows. Text is trimmed and stripped of control characters; the page always renders it
 /// as text, never as HTML.
 /// </summary>
-public static class BuildValidator
+public static partial class BuildValidator
 {
     public const int MaxSteps = 60;
     public const int MaxSeconds = 60 * 60;
@@ -59,6 +60,13 @@ public static class BuildValidator
     private static readonly string[] StepKinds = ["unit", "building", "upgrade", "choice", "note"];
     /// <summary>The game modes a build can be made for; a build without one is for any mode.</summary>
     public static readonly IReadOnlyList<string> Modes = ["1v1", "2v2", "3v3", "4v4"];
+    public const int MaxPatchLength = 12;
+
+    /// <summary>A game patch as the site writes it: "3.0" or "3.0.4".</summary>
+    public static bool ValidPatch(string? patch) => patch is { Length: <= MaxPatchLength } && PatchPattern().IsMatch(patch);
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^\d+\.\d+(\.\d+)?$")]
+    private static partial System.Text.RegularExpressions.Regex PatchPattern();
 
     /// <summary>Errors in English (empty when valid) and the cleaned input to save.</summary>
     public static (IReadOnlyList<string> Errors, BuildInput Clean) Validate(BuildInput input, SiteCatalogData? catalog)
@@ -71,6 +79,7 @@ public static class BuildValidator
             Battlegroup = Optional(input.Battlegroup),
             VsFaction = Optional(input.VsFaction),
             Mode = Optional(input.Mode)?.ToLowerInvariant(),
+            Patch = Optional(input.Patch),
             Notes = Optional(input.Notes, keepNewLines: true),
             // Free text is said aloud and shown as text: control characters out, spaces trimmed.
             Steps = (input.Steps ?? []).OrderBy(s => s.At).Select(s => s with
@@ -93,6 +102,8 @@ public static class BuildValidator
             errors.Add("Unknown opponent faction.");
         if (clean.Mode is not null && !Modes.Contains(clean.Mode))
             errors.Add("The mode is 1v1, 2v2, 3v3 or 4v4 (or empty for any).");
+        if (clean.Patch is not null && !ValidPatch(clean.Patch))
+            errors.Add("The patch is written like 3.0.4 (or left empty).");
         if (clean.Steps.Count is < 1 or > MaxSteps)
             errors.Add($"A build has 1 to {MaxSteps} steps.");
         if (errors.Count > 0)

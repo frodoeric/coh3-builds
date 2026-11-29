@@ -169,5 +169,7 @@ label.trap { position: absolute; left: -10000px; width: 1px; height: 1px; overfl
 .tag { font-size: 12px; line-height: 18px; border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; background: var(--surface-2); color: var(--text); white-space: nowrap; }
 .tag.mode { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 650; }
 .tag.any { background: transparent; color: var(--muted); }
+.tag.patch { font-variant-numeric: tabular-nums; }
+.tag.outdated { background: var(--warn-bg); color: var(--text); border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); cursor: help; }
 h1 + .tags { margin: 4px 0 6px; }
 .filters .mode-filter .chip { font-weight: 650; }
