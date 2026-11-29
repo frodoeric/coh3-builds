@@ -163,3 +163,11 @@ form.contact .actions { display: flex; gap: 8px; }
 form.contact .small { font-size: 13px; margin: 0; }
 /* The bot trap: out of sight, out of the tab order. */
 label.trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+
+/* Tags: what a build is for (mode, faction, battlegroup, opponent...), so its title only names the strategy. */
+.tags { display: flex; gap: 4px; flex-wrap: wrap; }
+.tag { font-size: 12px; line-height: 18px; border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; background: var(--surface-2); color: var(--text); white-space: nowrap; }
+.tag.mode { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 650; }
+.tag.any { background: transparent; color: var(--muted); }
+h1 + .tags { margin: 4px 0 6px; }
+.filters .mode-filter .chip { font-weight: 650; }

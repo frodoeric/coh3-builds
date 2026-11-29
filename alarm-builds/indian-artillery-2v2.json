@@ -1,5 +1,6 @@
 {
-  "title": "Indian Artillery 2v2 · artillery behind an armored ally (community)",
+  "title": "Indian Artillery — artillery behind an armored ally",
+  "mode": "2v2",
   "myFaction": "British",
   "battlegroup": "Indian Artillery Battlegroup",
   "notes": "Community build for 3.0.1, not measured, for 2v2 next to an ally who holds the front with tanks (for example Wehrmacht Breakthrough). Teams start with 465 manpower and 6 fuel in 2v2, so the first units come a little sooner than in 1v1. Hold one fuel point around the Vickers, don't push. Battlegroup: Gurkhas first on the left; on the right Artillery Saturation (it adds shots to the Bishop's barrage), then Airburst, then the BL5.5 emplacement. The 4.2-inch mortar excludes Saturation, so this build skips it. Choices are said aloud. From 20:00 a suggested late-game loop repeats every 3:00.",

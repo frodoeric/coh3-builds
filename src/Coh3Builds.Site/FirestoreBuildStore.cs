@@ -204,14 +204,15 @@ public sealed partial class FirestoreBuildStore : IBuildStore
     [GeneratedRegex("^[0-9A-F]{64}$")]
     private static partial Regex HashPattern();
 
-    public IReadOnlyList<Build> List(string? faction, string? battlegroup, string? vsFaction, BuildSort sort = BuildSort.Top)
+    public IReadOnlyList<Build> List(string? faction, string? battlegroup, string? vsFaction, BuildSort sort = BuildSort.Top, string? mode = null)
     {
         var builds = Wait(_builds.GetSnapshotAsync()).Documents
             .Where(d => Bool(d, "isBase") || Num(d, "reports") < BuildStore.HideAtReports)
             .Select(ToBuild)
             .Where(b => (faction is null || b.Faction == faction)
                 && (battlegroup is null || b.Battlegroup == battlegroup)
-                && (vsFaction is null || b.VsFaction is null || b.VsFaction == vsFaction));
+                && (vsFaction is null || b.VsFaction is null || b.VsFaction == vsFaction)
+                && (mode is null || b.Mode is null || b.Mode == mode));
         var ordered = sort == BuildSort.New
             ? builds.OrderByDescending(b => b.UpdatedAt)
             : builds.OrderByDescending(b => b.Likes).ThenByDescending(b => b.IsBase).ThenByDescending(b => b.UpdatedAt);
@@ -450,6 +451,7 @@ public sealed partial class FirestoreBuildStore : IBuildStore
         Optional("notes", input.Notes);
         Optional("loopFrom", input.Loop?.From);
         Optional("loopEvery", input.Loop?.Every);
+        Optional("mode", input.Mode);
         return fields;
     }
 
@@ -482,5 +484,6 @@ public sealed partial class FirestoreBuildStore : IBuildStore
         (int)Num(doc, "likes"),
         ReadLoop(doc),
         Str(doc, "ownerUsername"),
-        Str(doc, "ownerId"));
+        Str(doc, "ownerId"),
+        Mode: Str(doc, "mode"));
 }
