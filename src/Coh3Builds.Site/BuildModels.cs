@@ -29,9 +29,11 @@ public sealed record BuildLoop(int From, int Every);
 /// <param name="Loop">Optional: repeat the last steps (<see cref="BuildLoop"/>).</param>
 /// <param name="Mode">"1v1", "2v2", "3v3" or "4v4" (<see cref="BuildValidator.Modes"/>); null = any mode.</param>
 /// <param name="Patch">The game patch it was made for ("3.0.4"); null = not said.</param>
+/// <param name="Source">Where the build comes from ("Imported from a replay", "Top 1v1 replays (1800+)"...); null = the
+/// author's own build, shown as "by &lt;nickname&gt;".</param>
 public sealed record BuildInput(
     string Title, string Author, string Faction, string? Battlegroup, string? VsFaction, string? Notes, IReadOnlyList<BuildStep> Steps,
-    BuildLoop? Loop = null, string? Mode = null, string? Patch = null);
+    BuildLoop? Loop = null, string? Mode = null, string? Patch = null, string? Source = null);
 
 /// <summary>A saved build. <paramref name="IsBase"/>: shipped with the site (alarm-builds/), not written by a visitor.</summary>
 /// <param name="OwnerUsername">The account that published it (its profile is #/u/&lt;username&gt;); null for base builds and
@@ -41,7 +43,7 @@ public sealed record Build(
     string Id, string Title, string Author, string Faction, string? Battlegroup, string? VsFaction, string? Notes,
     IReadOnlyList<BuildStep> Steps, bool IsBase, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, int Likes = 0, BuildLoop? Loop = null,
     string? OwnerUsername = null, [property: System.Text.Json.Serialization.JsonIgnore] string? OwnerId = null,
-    string? Mode = null, string? Patch = null);
+    string? Mode = null, string? Patch = null, string? Source = null, int Uses = 0);
 
 /// <summary>
 /// Checks a build before it is saved: sizes, factions, and that every unit, building and upgrade
@@ -61,6 +63,7 @@ public static partial class BuildValidator
     /// <summary>The game modes a build can be made for; a build without one is for any mode.</summary>
     public static readonly IReadOnlyList<string> Modes = ["1v1", "2v2", "3v3", "4v4"];
     public const int MaxPatchLength = 12;
+    public const int MaxSourceLength = 80;
 
     /// <summary>A game patch as the site writes it: "3.0" or "3.0.4".</summary>
     public static bool ValidPatch(string? patch) => patch is { Length: <= MaxPatchLength } && PatchPattern().IsMatch(patch);
@@ -80,6 +83,7 @@ public static partial class BuildValidator
             VsFaction = Optional(input.VsFaction),
             Mode = Optional(input.Mode)?.ToLowerInvariant(),
             Patch = Optional(input.Patch),
+            Source = Optional(input.Source),
             Notes = Optional(input.Notes, keepNewLines: true),
             // Free text is said aloud and shown as text: control characters out, spaces trimmed.
             Steps = (input.Steps ?? []).OrderBy(s => s.At).Select(s => s with
@@ -104,6 +108,8 @@ public static partial class BuildValidator
             errors.Add("The mode is 1v1, 2v2, 3v3 or 4v4 (or empty for any).");
         if (clean.Patch is not null && !ValidPatch(clean.Patch))
             errors.Add("The patch is written like 3.0.4 (or left empty).");
+        if (clean.Source is { Length: > MaxSourceLength })
+            errors.Add($"The source can have at most {MaxSourceLength} characters.");
         if (clean.Steps.Count is < 1 or > MaxSteps)
             errors.Add($"A build has 1 to {MaxSteps} steps.");
         if (errors.Count > 0)

@@ -117,10 +117,22 @@ public sealed class ModeTests
         Assert.Contains(BuildValidator.Validate(Input(mode), BuildValidatorTests.Catalog).Errors, e => e.Contains("mode"));
 
     [Fact]
-    public void Base_builds_read_their_mode_and_patch()
+    public void Base_builds_read_their_mode_patch_and_source()
     {
-        var input = BaseBuilds.Read(JsonNode.Parse("""{ "title": "Heavy Armor", "myFaction": "British", "mode": "2v2", "patch": "3.0.2", "steps": [] }""")!);
-        Assert.Equal(("2v2", "3.0.2"), (input.Mode, input.Patch));
+        var input = BaseBuilds.Read(JsonNode.Parse("""
+            { "title": "Heavy Armor", "myFaction": "British", "mode": "2v2", "patch": "3.0.2", "source": "Community tip", "steps": [] }
+            """)!);
+        Assert.Equal(("2v2", "3.0.2", "Community tip"), (input.Mode, input.Patch, input.Source));
+    }
+
+    [Fact]
+    public void A_source_is_cleaned_and_has_at_most_80_characters()
+    {
+        var (errors, clean) = BuildValidator.Validate(Input(null) with { Source = " From a\tstream " }, BuildValidatorTests.Catalog);
+        Assert.Empty(errors);
+        Assert.Equal("From astream", clean.Source);
+        Assert.Contains(BuildValidator.Validate(Input(null) with { Source = new string('s', 81) }, BuildValidatorTests.Catalog).Errors,
+            e => e.Contains("source"));
     }
 
     [Theory]
@@ -329,6 +341,53 @@ public abstract class BuildStoreContract
         store.UpsertBase("patched", Input("Base", vs: null) with { Patch = "3.0.1" }, Now);
         store.UpsertBase("patched", Input("Base", vs: null) with { Patch = "3.0.3" }, Now);
         Assert.Equal("3.0.3", Assert.Single(store.List(null, null, null), b => b.IsBase).Patch);
+    }
+
+    [SkippableFact]
+    public void The_source_is_saved_changed_and_cleared()
+    {
+        var store = NewStore();
+        var (build, token) = store.Create(Input() with { Source = "Imported from a replay" }, Now);
+        Assert.Equal("Imported from a replay", store.Get(build.Id)!.Source);
+        store.Update(build.Id, token, Input(), Now);
+        Assert.Null(store.Get(build.Id)!.Source);
+
+        store.UpsertBase("sourced", Input("Base", vs: null) with { Source = "Community tip" }, Now);
+        Assert.Equal("Community tip", Assert.Single(store.List(null, null, null), b => b.IsBase).Source);
+    }
+
+    [SkippableFact]
+    public void A_start_counts_once_per_visitor_build_and_day()
+    {
+        var store = NewStore();
+        var (build, _) = store.Create(Input(), Now);
+        var (other, _) = store.Create(Input("Other"), Now);
+        Assert.Equal(0, store.Get(build.Id)!.Uses);
+
+        Assert.Equal((UseResult.Counted, 1), store.Use(build.Id, "visitor-aaaaaaaaaaaa", Now));
+        Assert.Equal((UseResult.AlreadyCounted, 1), store.Use(build.Id, "visitor-aaaaaaaaaaaa", Now.AddHours(11)));
+        Assert.Equal((UseResult.Counted, 2), store.Use(build.Id, "visitor-bbbbbbbbbbbb", Now));
+        // The same visitor on another build, and the next UTC day, count again.
+        Assert.Equal((UseResult.Counted, 1), store.Use(other.Id, "visitor-aaaaaaaaaaaa", Now));
+        Assert.Equal((UseResult.Counted, 3), store.Use(build.Id, "visitor-aaaaaaaaaaaa", Now.AddHours(12)));
+        Assert.Equal((UseResult.AlreadyCounted, 3), store.Use(build.Id, "visitor-aaaaaaaaaaaa", Now.AddHours(13)));
+        Assert.Equal((UseResult.NotFound, 0), store.Use("missing", "visitor-aaaaaaaaaaaa", Now));
+        Assert.Equal(3, store.Get(build.Id)!.Uses);
+    }
+
+    [SkippableFact]
+    public void Most_used_sorts_by_starts_then_likes()
+    {
+        var store = NewStore();
+        var (liked, _) = store.Create(Input("Liked"), Now);
+        var (used, _) = store.Create(Input("Used"), Now.AddMinutes(1));
+        store.Create(Input("Neither"), Now.AddMinutes(2));
+        store.Like(liked.Id, "visitor-aaaaaaaaaaaa", "10.0.0.1", Now);
+        store.Use(used.Id, "visitor-aaaaaaaaaaaa", Now);
+        store.Use(used.Id, "visitor-bbbbbbbbbbbb", Now);
+
+        Assert.Equal(["Used", "Liked", "Neither"], store.List(null, null, null, BuildSort.Used).Select(b => b.Title));
+        Assert.Equal(["Liked", "Neither", "Used"], store.List(null, null, null).Select(b => b.Title));
     }
 
     [SkippableFact]
@@ -726,6 +785,8 @@ public sealed class BuildStoreTests : BuildStoreContract, IDisposable
         var (build, token) = store.Create(Input(), Now);
         store.Like(build.Id, "visitor-aaaaaaaaaaaa", "10.0.0.1", Now);
 
+        store.Use(build.Id, "visitor-aaaaaaaaaaaa", Now);
+
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         var raw = File.ReadAllText(_path, System.Text.Encoding.Latin1);
         Assert.DoesNotContain("visitor-aaaaaaaaaaaa", raw);
@@ -735,7 +796,7 @@ public sealed class BuildStoreTests : BuildStoreContract, IDisposable
         using var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_path};Pooling=False");
         connection.Open();
         using var count = connection.CreateCommand();
-        count.CommandText = "SELECT COUNT(*) FROM likes";
+        count.CommandText = "SELECT (SELECT COUNT(*) FROM likes) + (SELECT COUNT(*) FROM uses_seen)";
         Assert.Equal(0L, count.ExecuteScalar());
     }
 
@@ -761,7 +822,8 @@ public sealed class BuildStoreTests : BuildStoreContract, IDisposable
         var store = NewStore();
 
         var old = store.Get("old1")!;
-        Assert.Equal(("Old build", null, null, null), (old.Title, old.Loop, old.Mode, old.Patch));
+        Assert.Equal(("Old build", null, null, null, null, 0), (old.Title, old.Loop, old.Mode, old.Patch, old.Source, old.Uses));
+        Assert.Equal(UseResult.Counted, store.Use("old1", "visitor-aaaaaaaaaaaa", Now).Result);
         var (build, _) = store.Create(Input() with { Loop = new BuildLoop(1200, 180) }, Now);
         Assert.Equal(new BuildLoop(1200, 180), store.Get(build.Id)!.Loop);
     }
@@ -818,8 +880,11 @@ public sealed class FirestoreBuildStoreTests : BuildStoreContract
         store.Like(build.Id, "visitor-aaaaaaaaaaaa", "10.0.0.1", Now);
         store.Like(build.Id, "visitor-bbbbbbbbbbbb", "10.0.0.2", Now);
 
+        store.Use(build.Id, "visitor-aaaaaaaaaaaa", Now);
+
         Assert.Equal(ChangeResult.Done, store.Delete(build.Id, token));
         Assert.Equal(LikeResult.NotFound, store.Like(build.Id, "visitor-cccccccccccc", "10.0.0.3", Now));
+        Assert.Equal(UseResult.NotFound, store.Use(build.Id, "visitor-aaaaaaaaaaaa", Now).Result);
         Assert.Equal((false, 0), store.LikeState(build.Id, "visitor-aaaaaaaaaaaa"));
     }
 }

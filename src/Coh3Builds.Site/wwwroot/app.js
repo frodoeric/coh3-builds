@@ -246,6 +246,25 @@ function patchTag(build) {
     : tag(build.patch, 'patch', `Made for patch ${build.patch}`);
 }
 
+/** Base builds: made by the site from public top-player replays (alarm-builds/). */
+const officialBadge = build => build.isBase
+  ? h('span', { class: 'badge-base', title: 'Made by coh3builds from public top-player replays and kept up to date with patches.' }, 'Official')
+  : null;
+
+const SOURCE_REPLAY = 'Imported from a replay';
+
+/** Where a build comes from: its source when it has one, and "by <nickname>" (to the profile) for an account's build. */
+function byline(build, linked = true) {
+  const author = build.ownerUsername && linked ? h('a', { href: `#/u/${encodeURIComponent(build.ownerUsername)}` }, build.author) : build.author;
+  if (!build.source) return ['by ', author];
+  return [h('span', { class: 'source' }, build.source), build.ownerUsername ? [' · by ', author] : null];
+}
+
+/** "▶ used 12×": how many players started its alarm (once a day each); nothing at 0. */
+const usesText = build => build.uses > 0
+  ? h('span', { class: 'uses', title: 'How many times players started this build’s alarm (once a day each)' }, ` · ▶ used ${build.uses}×`)
+  : null;
+
 /** Small chips with what a build is for (mode, faction, battlegroup, opponent), so the title only names the strategy. */
 function buildTags(build) {
   return h('div', { class: 'tags' },
@@ -310,7 +329,7 @@ function showFlash() {
 async function listPage() {
   await getCatalog();
   const p = prefs();
-  const filters = { mode: MODES.includes(p.mode) ? p.mode : '', faction: p.faction, battlegroup: p.battlegroup, vs: p.vs, sort: p.sort === 'new' ? 'new' : 'top' };
+  const filters = { mode: MODES.includes(p.mode) ? p.mode : '', faction: p.faction, battlegroup: p.battlegroup, vs: p.vs, sort: ['new', 'used'].includes(p.sort) ? p.sort : 'top' };
   const results = h('div', { class: 'grid' });
   const filterBar = h('div', { class: 'filters' });
 
@@ -342,7 +361,7 @@ async function listPage() {
       h('label', { class: 'field' }, 'Battlegroup', battlegroupSelect(filters.faction, filters.battlegroup, v => { filters.battlegroup = v; load(); })),
       h('label', { class: 'field' }, 'Opponent', factionSelect(filters.vs, v => { filters.vs = v; load(); }, { allowAny: true })),
       h('label', { class: 'field' }, 'Order', h('div', { class: 'chips' },
-        [['top', 'Most liked'], ['new', 'Newest']].map(([id, label]) => h('button', {
+        [['top', 'Most liked'], ['used', 'Most used'], ['new', 'Newest']].map(([id, label]) => h('button', {
           class: 'chip' + (filters.sort === id ? ' on' : ''),
           onclick: () => { filters.sort = id; renderFilters(); load(); },
         }, label)))));
@@ -356,13 +375,14 @@ async function listPage() {
 }
 
 function card(build, isTop = false) {
-  return h('a', { class: 'card' + (isTop ? ' most-liked' : ''), href: `#/b/${build.id}` },
+  // The title's link covers the whole card (.card-link::after), so the author's link inside it still works.
+  return h('div', { class: 'card' + (isTop ? ' most-liked' : '') },
     h('div', { class: 'card-head' },
-      h('div', { class: 'title' }, build.title, build.isBase ? h('span', { class: 'badge-base' }, 'base') : null),
+      h('div', { class: 'title' }, h('a', { class: 'card-link', href: `#/b/${build.id}` }, build.title), officialBadge(build)),
       isTop ? h('span', { class: 'badge-top' }, '★ Top') : null,
       h('span', { class: 'likes' + (build.likes > 0 ? ' some' : ''), title: `${build.likes} like${build.likes === 1 ? '' : 's'}` }, `♥ ${build.likes}`)),
     buildTags(build),
-    h('div', { class: 'meta' }, 'by ', build.author),
+    h('div', { class: 'meta' }, byline(build), usesText(build)),
     h('div', { class: 'strip' }, build.steps.slice(0, 12).map(s => iconFor(s, build.faction, true))));
 }
 
@@ -378,7 +398,18 @@ async function buildPage(id) {
   const nextEl = h('div', { class: 'next-line muted' }, 'Press Start when the match begins.');
   const delayEl = h('div', { class: 'delay' });
   const stepsEl = h('ol', { class: 'steps' });
+  // The first Start of this page load tells the site the build was used (it counts once a day per visitor).
+  let useSent = false;
+  const usesEl = h('span');
+  const showUses = () => usesEl.replaceChildren(...[usesText(build)].filter(Boolean));
+  showUses();
   const startBtn = h('button', { class: 'btn primary big', onclick: () => {
+    if (!alarm.running && !useSent) {
+      useSent = true;
+      api(`/api/builds/${build.id}/use`, { method: 'POST', headers: { 'X-Visitor': visitorId() } })
+        .then(result => { if (result) { build.uses = result.uses; showUses(); } })
+        .catch(() => {});
+    }
     if (alarm.running) alarm.stop(); else alarm.start();
     keepScreenOn(alarm.running);
   } }, 'Start');
@@ -566,9 +597,9 @@ async function buildPage(id) {
     } }, 'Report'));
 
   render(showFlash(),
-    h('h1', {}, build.title, build.isBase ? h('span', { class: 'badge-base' }, 'base') : null),
+    h('h1', {}, build.title, officialBadge(build)),
     buildTags(build),
-    h('div', { class: 'meta' }, 'by ', authorLink(build)),
+    h('div', { class: 'meta' }, byline(build), usesEl),
     build.notes ? h('p', {}, build.notes) : null,
     actions,
     onPhone() ? null : phoneTip(),
@@ -596,9 +627,9 @@ async function editorPage({ id, from }) {
   const byAccount = !id || !!source.ownerUsername;
   const draft = source
     ? { title: id ? source.title : `${source.title} (custom)`.slice(0, 80), author: id ? source.author : p.author, mode: source.mode ?? '', faction: source.faction,
-        battlegroup: source.battlegroup ?? '', vsFaction: source.vsFaction ?? '', patch: source.patch ?? '', notes: source.notes ?? '', steps: structuredClone(source.steps),
+        battlegroup: source.battlegroup ?? '', vsFaction: source.vsFaction ?? '', patch: source.patch ?? '', source: source.source ?? '', notes: source.notes ?? '', steps: structuredClone(source.steps),
         loop: source.loop ? { ...source.loop } : null }
-    : { title: '', author: p.author, mode: MODES.includes(p.mode) ? p.mode : '', faction: p.faction || 'British', battlegroup: p.battlegroup || '', vsFaction: '', patch: site.currentPatch ?? '', notes: '', steps: [], loop: null };
+    : { title: '', author: p.author, mode: MODES.includes(p.mode) ? p.mode : '', faction: p.faction || 'British', battlegroup: p.battlegroup || '', vsFaction: '', patch: site.currentPatch ?? '', source: '', notes: '', steps: [], loop: null };
 
   // Unsaved work from before (reload, closed tab, new site version) comes back; only changes are kept.
   const key = draftKey({ id, from });
@@ -856,7 +887,7 @@ async function editorPage({ id, from }) {
     const author = byAccount ? me?.nickname ?? '' : draft.author;
     const patch = (draft.patch ?? '').trim();
     if (patch && !PATCH_PATTERN.test(patch)) { errorsEl.replaceChildren(h('p', { class: 'error' }, 'The patch is written like 3.0.4 (or left empty).')); return; }
-    const body = JSON.stringify({ ...draft, author, mode: draft.mode || null, patch: patch || null, battlegroup: draft.battlegroup || null, vsFaction: draft.vsFaction || null, notes: draft.notes || null });
+    const body = JSON.stringify({ ...draft, author, mode: draft.mode || null, patch: patch || null, source: (draft.source ?? '').trim() || null, battlegroup: draft.battlegroup || null, vsFaction: draft.vsFaction || null, notes: draft.notes || null });
     try {
       if (id) {
         await api(`/api/builds/${id}`, { method: 'PUT', body, headers: token ? { 'X-Edit-Token': token } : {} });
@@ -877,6 +908,28 @@ async function editorPage({ id, from }) {
 
   const textField = (label, key, attrs = {}) => h('label', { class: 'field' + (attrs.wide ? ' wide' : '') }, label,
     h(attrs.multiline ? 'textarea' : 'input', { type: 'text', value: draft[key], maxlength: attrs.max, rows: attrs.multiline ? 3 : null, oninput: e => { draft[key] = e.target.value; } }));
+
+  // Where the build comes from: the author's own (shown as "by <nickname>"), a replay, a player, or anything else.
+  // Kept in draft.source as the text the cards show ("From <player>" for a player).
+  const sourceKindOf = text => !text ? 'own' : text === SOURCE_REPLAY ? 'replay' : /^From /.test(text) ? 'player' : 'other';
+  let sourceKind = sourceKindOf(draft.source);
+  const sourceText = h('input', { type: 'text', 'aria-label': 'Source' });
+  function showSourceText() {
+    const free = sourceKind === 'player' || sourceKind === 'other';
+    sourceText.hidden = !free;
+    sourceText.maxLength = sourceKind === 'player' ? 75 : 80;
+    sourceText.placeholder = sourceKind === 'player' ? 'player name, e.g. a top Wehrmacht player' : 'where it comes from';
+    sourceText.value = sourceKind === 'player' ? (draft.source ?? '').replace(/^From /, '') : sourceKind === 'other' ? draft.source ?? '' : '';
+  }
+  function setSource() {
+    const text = sourceText.value.trim();
+    draft.source = sourceKind === 'replay' ? SOURCE_REPLAY : sourceKind === 'player' ? (text ? `From ${text}` : '') : sourceKind === 'other' ? text : '';
+  }
+  sourceText.addEventListener('input', setSource);
+  const sourceSelect = h('select', { 'aria-label': 'Source kind', onchange: e => { sourceKind = e.target.value; showSourceText(); setSource(); } },
+    [['own', `My own build (shown as “by ${me?.nickname ?? 'you'}”)`], ['replay', SOURCE_REPLAY], ['player', 'From a player…'], ['other', 'Other…']]
+      .map(([value, label]) => h('option', { value, selected: value === sourceKind }, label)));
+  showSourceText();
 
   renderBattlegroup();
   // A build that just came from a replay says so (once); otherwise a restored draft offers to discard it.
@@ -902,6 +955,7 @@ async function editorPage({ id, from }) {
           h('label', { class: 'field' }, 'Opponent', factionSelect(draft.vsFaction, v => { draft.vsFaction = v; }, { allowAny: true, anyLabel: 'Any' })),
           h('label', { class: 'field' }, 'Faction', factionSelect(draft.faction, v => { draft.faction = v; draft.battlegroup = ''; renderBattlegroup(); renderSteps(); renderPalette(); })),
           h('label', { class: 'field' }, 'Battlegroup', bgHolder),
+          h('label', { class: 'field' }, 'Source', sourceSelect, sourceText),
           h('label', { class: 'field' }, 'Game patch',
             h('input', { type: 'text', value: draft.patch ?? '', maxlength: 12, placeholder: site.currentPatch ?? '3.0.4', inputmode: 'decimal',
               oninput: e => { draft.patch = e.target.value; } }),
@@ -938,10 +992,6 @@ function renderNav() {
 
 const isMine = build => !!(me && build?.ownerUsername && build.ownerUsername.toLowerCase() === me.username.toLowerCase());
 
-/** The author's name, linking to their profile when the build belongs to an account. */
-const authorLink = build => build.ownerUsername
-  ? h('a', { href: `#/u/${encodeURIComponent(build.ownerUsername)}` }, build.author)
-  : build.author;
 
 /** The builds this browser published before accounts (it keeps their edit tokens) move to the account. */
 async function claimLocalBuilds() {
@@ -1165,6 +1215,7 @@ async function importPage() {
         mode: MODES.includes(replay.mode) ? replay.mode : '',
         // The replay does not say its patch; a replay being imported is almost always from the current one.
         patch: site.currentPatch ?? '',
+        source: SOURCE_REPLAY,
         // A 1v1: the build is against that faction.
         vsFaction: opponents.length === 1 ? opponents[0].faction : '',
         notes: `Imported from a replay on ${replay.map} (${replay.mode}, ${clock(replay.durationSeconds)}).`,
