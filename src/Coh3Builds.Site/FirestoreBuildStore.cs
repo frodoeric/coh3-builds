@@ -28,6 +28,8 @@ public sealed partial class FirestoreBuildStore : IBuildStore
     private readonly CollectionReference _accounts;
     private readonly CollectionReference _usernames;
     private readonly CollectionReference _sessions;
+    private readonly CollectionReference _emails;
+    private readonly CollectionReference _tokens;
     private readonly byte[] _likeKey;
 
     /// <param name="collectionPrefix">Put before the collection name, so tests can use their own collection.</param>
@@ -41,16 +43,22 @@ public sealed partial class FirestoreBuildStore : IBuildStore
         _accounts = db.Collection(collectionPrefix + "accounts");
         _usernames = db.Collection(collectionPrefix + "usernames");
         _sessions = db.Collection(collectionPrefix + "sessions");
+        // emails/{lowercase email} → account id, which keeps emails unique; tokens/{token hash} (one-time email links).
+        _emails = db.Collection(collectionPrefix + "emails");
+        _tokens = db.Collection(collectionPrefix + "tokens");
         _likeKey = likeKey;
     }
 
     // ---------- accounts ----------
 
-    public Account? CreateAccount(string username, string passwordHash, string nickname, long? profileId, DateTimeOffset now)
+    public Account? CreateAccount(string username, string passwordHash, string nickname, long? profileId, DateTimeOffset now, string? email = null)
     {
         if (!AccountValidator.ValidUsername(username))
             return null;
-        var account = new Account(StoreKeys.NewId(), username, nickname, profileId, now);
+        DocumentReference? emailDoc = null;
+        if (email is not null && (emailDoc = EmailDoc(email)) is null)
+            return null;
+        var account = new Account(StoreKeys.NewId(), username, nickname, profileId, now, emailDoc?.Id);
         var name = _usernames.Document(username.ToLowerInvariant());
         var fields = new Dictionary<string, object>
         {
@@ -61,15 +69,127 @@ public sealed partial class FirestoreBuildStore : IBuildStore
         };
         if (profileId is { } id)
             fields["profileId"] = id;
+        if (emailDoc is not null)
+        {
+            fields["email"] = emailDoc.Id;
+            fields["emailVerified"] = false;
+        }
         return Wait(_db.RunTransactionAsync(async transaction =>
         {
             if ((await transaction.GetSnapshotAsync(name)).Exists)
                 return null;
+            if (emailDoc is not null && (await transaction.GetSnapshotAsync(emailDoc)).Exists)
+                return null;
             transaction.Create(name, new Dictionary<string, object> { ["accountId"] = account.Id });
+            if (emailDoc is not null)
+                transaction.Create(emailDoc, new Dictionary<string, object> { ["accountId"] = account.Id });
             transaction.Create(_accounts.Document(account.Id), fields);
             return account;
         }));
     }
+
+    // The email is the document id: only one that passes the validator (no slashes, at most 254 characters) gets there.
+    private DocumentReference? EmailDoc(string email) =>
+        AccountValidator.NormalizeEmail(email) is { } clean ? _emails.Document(clean) : null;
+
+    public Account? FindAccountByEmail(string email)
+    {
+        if (EmailDoc(email) is not { } emailDoc)
+            return null;
+        var entry = Wait(emailDoc.GetSnapshotAsync());
+        return entry.Exists && Str(entry, "accountId") is { } id ? GetAccount(id) : null;
+    }
+
+    public EmailChange SetEmail(string accountId, string email)
+    {
+        if (EmailDoc(email) is not { } emailDoc || !ValidId(accountId))
+            return EmailChange.Taken;
+        var account = _accounts.Document(accountId);
+        return Wait(_db.RunTransactionAsync(async transaction =>
+        {
+            var doc = await transaction.GetSnapshotAsync(account);
+            var old = Str(doc, "email");
+            if (!doc.Exists || old == emailDoc.Id)
+                return EmailChange.Unchanged;
+            var entry = await transaction.GetSnapshotAsync(emailDoc);
+            if (entry.Exists && Str(entry, "accountId") != accountId)
+                return EmailChange.Taken;
+            // The old email is free again; the new one waits for its confirmation.
+            if (old is not null)
+                transaction.Delete(_emails.Document(old));
+            transaction.Set(emailDoc, new Dictionary<string, object> { ["accountId"] = accountId });
+            transaction.Update(account, new Dictionary<string, object> { ["email"] = emailDoc.Id, ["emailVerified"] = false });
+            return EmailChange.Changed;
+        }));
+    }
+
+    public bool MarkEmailVerified(string accountId, string email)
+    {
+        if (!ValidId(accountId))
+            return false;
+        var account = _accounts.Document(accountId);
+        var clean = email.ToLowerInvariant();
+        return Wait(_db.RunTransactionAsync(async transaction =>
+        {
+            var doc = await transaction.GetSnapshotAsync(account);
+            if (!doc.Exists || Str(doc, "email") != clean)
+                return false;
+            transaction.Update(account, "emailVerified", true);
+            return true;
+        }));
+    }
+
+    public void CreateToken(string tokenHash, AccountToken token, DateTimeOffset now)
+    {
+        if (!HashPattern().IsMatch(tokenHash) || !ValidId(token.AccountId))
+            return;
+        // The account's expired links go first (a handful at most: few are sent an hour).
+        var expired = Wait(_tokens.WhereEqualTo("accountId", token.AccountId).GetSnapshotAsync()).Documents
+            .Where(d => Time(d, "expiresAt") <= now).ToList();
+        var batch = _db.StartBatch();
+        foreach (var doc in expired)
+            batch.Delete(doc.Reference);
+        var fields = new Dictionary<string, object>
+        {
+            ["accountId"] = token.AccountId,
+            ["kind"] = token.Kind,
+            ["expiresAt"] = Timestamp.FromDateTimeOffset(token.ExpiresAt),
+        };
+        if (token.Subject is not null)
+            fields["subject"] = token.Subject;
+        batch.Create(_tokens.Document(tokenHash), fields);
+        Wait(batch.CommitAsync());
+    }
+
+    public AccountToken? ConsumeToken(string tokenHash, string kind, DateTimeOffset now)
+    {
+        if (!HashPattern().IsMatch(tokenHash))
+            return null;
+        var reference = _tokens.Document(tokenHash);
+        return Wait(_db.RunTransactionAsync(async transaction =>
+        {
+            var doc = await transaction.GetSnapshotAsync(reference);
+            if (!doc.Exists || ToToken(doc) is not { } token || token.Kind != kind)
+                return null;
+            if (token.ExpiresAt <= now)
+            {
+                transaction.Delete(reference);
+                return null;
+            }
+            // Read before any write, as transactions require: the account's other links of this kind go too. Two requests
+            // with the same link: the second one's transaction retries, finds no token, and gets nothing.
+            var siblings = await transaction.GetSnapshotAsync(_tokens.WhereEqualTo("accountId", token.AccountId));
+            transaction.Delete(reference);
+            foreach (var sibling in siblings.Documents.Where(d => d.Id != tokenHash && Str(d, "kind") == kind))
+                transaction.Delete(sibling.Reference);
+            return token;
+        }));
+    }
+
+    private static AccountToken? ToToken(DocumentSnapshot doc) =>
+        Str(doc, "accountId") is { } account && Str(doc, "kind") is { } kind
+            ? new AccountToken(account, kind, Str(doc, "subject"), Time(doc, "expiresAt"))
+            : null;
 
     public (Account Account, string PasswordHash)? FindAccount(string username)
     {
@@ -93,7 +213,8 @@ public sealed partial class FirestoreBuildStore : IBuildStore
 
     private static Account ToAccount(DocumentSnapshot doc) => new(
         doc.Id, Str(doc, "username") ?? "", Str(doc, "nickname") ?? "",
-        doc.TryGetValue<long>("profileId", out var profile) ? profile : null, Time(doc, "createdAt"));
+        doc.TryGetValue<long>("profileId", out var profile) ? profile : null, Time(doc, "createdAt"),
+        Str(doc, "email"), Bool(doc, "emailVerified"));
 
     public void UpdateProfile(string accountId, string nickname, long? profileId)
     {

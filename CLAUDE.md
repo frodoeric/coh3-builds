@@ -67,11 +67,39 @@ de cada script na página para o navegador nunca usar uma cópia velha.
   login levam para lá, o rascunho espera), `#/me` (meus builds, salvos, editar perfil, trocar senha, sair),
   `#/u/<usuário>` (perfil público). **Salvos**: "☆ Save" guarda no perfil (`saved`). **API**:
   `GET /api/account/me`, `POST /api/account/register|login|logout|claim`, `PUT /api/account/me|password`,
-  `GET /api/account/builds`, `GET|PUT|DELETE /api/builds/{id}/save`, `GET /api/users/{usuário}`. Limites: login/troca
+  `GET /api/account/builds`, `GET|PUT|DELETE /api/builds/{id}/save`, `GET /api/users/{usuário}`, e os do e-mail (abaixo). Limites: login/troca
   de senha 10/10 min por rede (`auth`), cadastro 5 por dia por rede (`register`). **Armazenamento**: SQLite
   (`accounts`, `sessions`, `saved`, colunas em `builds`) e Firestore (`accounts/{id}` +
   `accounts/{id}/saved/{buildId}`, `usernames/{usuário minúsculo}` → id, criado em transação junto com a conta para o
   nome ser único, `sessions/{hash}`). Testes no `BuildStoreContract` (SQLite sempre; Firestore com emulador).
+- **E-mail da conta** (`Email.cs`). **Obrigatório no cadastro, opcional para contas antigas** (feitas antes do e-mail:
+  `#/me` mostra "Add an email so you can recover your password."). Guardado aparado e em minúsculas, até 254 caracteres,
+  checagem sã (`AccountValidator.NormalizeEmail`: ASCII, sem espaço/aspas/barra — o e-mail é id de documento no
+  Firestore —, domínio com ponto); **uma conta por e-mail**: SQLite com índice `UNIQUE` (`accounts_email`, colunas
+  `email`/`email_verified` acrescentadas com `AddColumn`, que agora aceita a tabela) e Firestore com `emails/{e-mail}` →
+  id, criado/trocado em transação junto com a conta (como `usernames/`). **Privado**: só `GET /api/account/me` devolve
+  `email`/`emailVerified`; nunca em `/api/users/{usuário}`, numa página pública nem no log. **Confirmação**: no cadastro e
+  ao trocar o e-mail, um token (`AccountTokens`: aleatório, só o SHA-256 guardado, 48 h, uso único) vai por e-mail como
+  `<Site:PublicUrl>/#/verify?token=…`; a página `#/verify` tira o token da barra de endereço e manda `POST
+  /api/account/verify {token}` (sem login: o link pode abrir em outro aparelho). O token guarda o hash do e-mail para o
+  qual foi mandado: trocar o e-mail depois torna o link inútil. Usar um token apaga os outros do mesmo tipo da conta;
+  tokens vencidos da conta saem quando ela ganha um novo (tabela `tokens` / coleção `tokens/{hash}`, com `kind`,
+  `accountId`, `subject`, `expiresAt`). **Trocar/adicionar o e-mail** (`PUT /api/account/email {email, password}`) **pede
+  a senha atual** (o e-mail recupera a senha: uma sessão emprestada não pode apontá-lo para outro lugar); libera o antigo
+  e deixa o novo não confirmado. "Resend email" = `POST /api/account/resend-verification`. Os dois mandam no máximo 3
+  e-mails por hora por rede **e** por conta (`MailLimiter`, em memória; a troca gasta a vez antes de checar se o e-mail
+  está em uso, então isso também limita descobrir e-mails). **Decisão**: no cadastro, um e-mail já usado responde "This
+  email is already used by another account" (como o usuário já em uso), limitado pelos 5 cadastros por dia por rede.
+  **Envio**: `IEmailSender`; `ResendEmailSender` (`POST https://api.resend.com/emails`, `Authorization: Bearer
+  <Email:ResendApiKey>`, `from` = `Email:From`, padrão `coh3builds <no-reply@coh3builds.com>`, `HttpClient` do
+  `IHttpClientFactory`, 10 s) quando há chave; sem ela, `LogEmailSender` só loga "Email (<tipo>) not sent: no email
+  provider configured" e, **só** em Development ou com o servidor ouvindo apenas em loopback (`IServerAddressesFeature`),
+  também o link. Falha no envio vai para o log só com o tipo e o status/exceção (nunca o endereço, o link ou a chave) e
+  o visitante vê só uma mensagem genérica. Os e-mails (texto + HTML simples) **não levam nada que o dono da conta
+  escreveu** (nickname, usuário), para ninguém usar o site para mandar texto seu ao endereço de outra pessoa. **Links
+  sempre de `Site:PublicUrl`** (padrão `https://coh3builds.com` no `appsettings.json`), nunca do Host da requisição.
+  **Testar local**: `Site__PublicUrl=http://127.0.0.1:5180` (e de preferência `Site__DatabasePath` num banco
+  temporário) e copiar o link do log.
 - **Importar build de um replay**. Página `#/import` (só com login): o jogador escolhe um `.rec` e a página manda o
   arquivo cru (`POST /api/import/replay`, `application/octet-stream`, até 20 MB: o limite de 256 KB das outras
   requisições é trocado só aqui). O servidor grava num arquivo temporário, roda o `replay-cli` e o
@@ -344,6 +372,7 @@ configuração de infraestrutura ficam num repositório **privado** à parte: es
 
 - Replays enviados ao site são lidos e apagados na hora; os nomes voltam só para quem enviou. Nada de IP guardado:
   só HMACs (likes, rede de quem criou um build).
-- Não logar nomes, Steam IDs, profile ids, senhas, tokens nem texto do formulário de contato.
+- Não logar nomes, e-mails, Steam IDs, profile ids, senhas, tokens, links de e-mail (só um servidor local os loga, ver "E-mail da conta") nem texto do formulário de contato. O
+  e-mail da conta é privado: só o dono o vê (`/api/account/me`).
 - Nada de nome de jogador real nos `alarm-builds/` nem nos testes; nenhum `.rec`, catálogo exportado ou retrato no
   repositório.

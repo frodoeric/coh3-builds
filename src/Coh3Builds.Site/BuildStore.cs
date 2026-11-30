@@ -42,11 +42,25 @@ public interface IBuildStore
     (UseResult Result, int Uses) Use(string id, string visitorId, DateTimeOffset now);
 
     // ---- accounts (see Accounts.cs) ----
-    /// <summary>A new account; null when the username is taken (case does not matter).</summary>
-    Account? CreateAccount(string username, string passwordHash, string nickname, long? profileId, DateTimeOffset now);
+    /// <summary>A new account; null when the username or the email is taken (case does not matter for either). The email
+    /// starts unconfirmed.</summary>
+    Account? CreateAccount(string username, string passwordHash, string nickname, long? profileId, DateTimeOffset now, string? email = null);
     /// <summary>The account with this username (any case) and its password hash.</summary>
     (Account Account, string PasswordHash)? FindAccount(string username);
     Account? GetAccount(string id);
+    /// <summary>The account with this email (any case), or null.</summary>
+    Account? FindAccountByEmail(string email);
+    /// <summary>Gives the account a new email, unconfirmed, and frees the old one; <see cref="EmailChange.Taken"/> when another
+    /// account has it, <see cref="EmailChange.Unchanged"/> (still confirmed, if it was) when it is the same.</summary>
+    EmailChange SetEmail(string accountId, string email);
+    /// <summary>Marks the account's email confirmed, only if it still is <paramref name="email"/>.</summary>
+    bool MarkEmailVerified(string accountId, string email);
+    /// <summary>Keeps a one-time link (only the token's hash); expired tokens of the account are dropped on the way.</summary>
+    void CreateToken(string tokenHash, AccountToken token, DateTimeOffset now);
+    /// <summary>Uses a one-time link, atomically: when it exists, is of <paramref name="kind"/> and has not expired, it is
+    /// deleted with every other token of that kind for the account, and returned. An expired one is deleted; one of another
+    /// kind is left alone. Null in every case but the first.</summary>
+    AccountToken? ConsumeToken(string tokenHash, string kind, DateTimeOffset now);
     /// <summary>Changes the nickname and profile id; the account's builds show the new nickname.</summary>
     void UpdateProfile(string accountId, string nickname, long? profileId);
     void SetPassword(string accountId, string passwordHash);
@@ -186,6 +200,19 @@ public sealed class BuildStore : IBuildStore
         AddColumn(connection, "source");
         AddColumn(connection, "uses", "INTEGER NOT NULL DEFAULT 0");
         AddColumn(connection, "map");
+        // Emails came after accounts: older databases get the columns (SQLite cannot add a UNIQUE column, hence the index).
+        AddColumn(connection, "email", table: "accounts");
+        AddColumn(connection, "email_verified", "INTEGER NOT NULL DEFAULT 0", "accounts");
+        Execute(connection, """
+            CREATE UNIQUE INDEX IF NOT EXISTS accounts_email ON accounts (email COLLATE NOCASE);
+            CREATE TABLE IF NOT EXISTS tokens (
+                token_hash TEXT PRIMARY KEY,
+                account_id TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                subject TEXT NULL,
+                expires_at TEXT NOT NULL);
+            CREATE INDEX IF NOT EXISTS tokens_account ON tokens (account_id, kind);
+            """);
         Execute(connection, """
             CREATE INDEX IF NOT EXISTS builds_created ON builds (created_at, creator_network);
             CREATE INDEX IF NOT EXISTS builds_owner ON builds (owner_id);
@@ -195,15 +222,18 @@ public sealed class BuildStore : IBuildStore
 
     // ---------- accounts ----------
 
-    public Account? CreateAccount(string username, string passwordHash, string nickname, long? profileId, DateTimeOffset now)
+    public Account? CreateAccount(string username, string passwordHash, string nickname, long? profileId, DateTimeOffset now, string? email = null)
     {
-        var account = new Account(StoreKeys.NewId(), username, nickname, profileId, now);
+        email = email?.ToLowerInvariant();
+        var account = new Account(StoreKeys.NewId(), username, nickname, profileId, now, email);
         using var connection = Open();
         using var command = connection.CreateCommand();
+        // OR IGNORE: a taken username or email (both unique) leaves the table as it was.
         command.CommandText = """
-            INSERT OR IGNORE INTO accounts (id, username, password_hash, nickname, profile_id, created_at)
-            VALUES ($id, $username, $hash, $nickname, $profile, $now)
+            INSERT OR IGNORE INTO accounts (id, username, password_hash, nickname, profile_id, created_at, email, email_verified)
+            VALUES ($id, $username, $hash, $nickname, $profile, $now, $email, 0)
             """;
+        command.Parameters.AddWithValue("$email", (object?)email ?? DBNull.Value);
         command.Parameters.AddWithValue("$id", account.Id);
         command.Parameters.AddWithValue("$username", username);
         command.Parameters.AddWithValue("$hash", passwordHash);
@@ -225,13 +255,97 @@ public sealed class BuildStore : IBuildStore
     {
         using var connection = Open();
         using var command = connection.CreateCommand();
-        command.CommandText = $"SELECT id, username, password_hash, nickname, profile_id, created_at FROM accounts WHERE {where}";
+        command.CommandText = $"SELECT id, username, password_hash, nickname, profile_id, created_at, email, email_verified FROM accounts WHERE {where}";
         command.Parameters.AddWithValue("$value", value);
         using var reader = command.ExecuteReader();
         if (!reader.Read())
             return null;
         return (new Account(reader.GetString(0), reader.GetString(1), reader.GetString(3), reader.IsDBNull(4) ? null : reader.GetInt64(4),
-            DateTimeOffset.Parse(reader.GetString(5), System.Globalization.CultureInfo.InvariantCulture)), reader.GetString(2));
+            DateTimeOffset.Parse(reader.GetString(5), System.Globalization.CultureInfo.InvariantCulture),
+            reader.IsDBNull(6) ? null : reader.GetString(6), reader.GetInt64(7) == 1), reader.GetString(2));
+    }
+
+    public Account? FindAccountByEmail(string email) => ReadAccount("email = $value", email.ToLowerInvariant())?.Account;
+
+    public EmailChange SetEmail(string accountId, string email)
+    {
+        email = email.ToLowerInvariant();
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        // The same email changes nothing (and stays confirmed); another one replaces it, unconfirmed, which frees the old.
+        command.CommandText = "UPDATE accounts SET email = $email, email_verified = 0 WHERE id = $id AND email IS NOT $email";
+        command.Parameters.AddWithValue("$id", accountId);
+        command.Parameters.AddWithValue("$email", email);
+        try
+        {
+            return command.ExecuteNonQuery() == 1 ? EmailChange.Changed : EmailChange.Unchanged;
+        }
+        catch (SqliteException ex) when (ex.SqliteErrorCode == 19) // SQLITE_CONSTRAINT: another account has it
+        {
+            return EmailChange.Taken;
+        }
+    }
+
+    public bool MarkEmailVerified(string accountId, string email)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE accounts SET email_verified = 1 WHERE id = $id AND email = $email";
+        command.Parameters.AddWithValue("$id", accountId);
+        command.Parameters.AddWithValue("$email", email.ToLowerInvariant());
+        return command.ExecuteNonQuery() == 1;
+    }
+
+    public void CreateToken(string tokenHash, AccountToken token, DateTimeOffset now)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            DELETE FROM tokens WHERE account_id = $account AND expires_at <= $now;
+            INSERT INTO tokens (token_hash, account_id, kind, subject, expires_at) VALUES ($hash, $account, $kind, $subject, $expires);
+            """;
+        command.Parameters.AddWithValue("$hash", tokenHash);
+        command.Parameters.AddWithValue("$account", token.AccountId);
+        command.Parameters.AddWithValue("$kind", token.Kind);
+        command.Parameters.AddWithValue("$subject", (object?)token.Subject ?? DBNull.Value);
+        command.Parameters.AddWithValue("$expires", token.ExpiresAt.ToUniversalTime().ToString("O"));
+        command.Parameters.AddWithValue("$now", now.ToUniversalTime().ToString("O"));
+        command.ExecuteNonQuery();
+    }
+
+    public AccountToken? ConsumeToken(string tokenHash, string kind, DateTimeOffset now)
+    {
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction();
+        var token = ReadToken(connection, transaction, tokenHash);
+        if (token is null || token.Kind != kind)
+            return null;
+        var live = token.ExpiresAt > now;
+        using var delete = connection.CreateCommand();
+        delete.Transaction = transaction;
+        // Used: it and its siblings go (a link works once, and using it voids the others); expired: only it.
+        delete.CommandText = live
+            ? "DELETE FROM tokens WHERE token_hash = $hash OR (account_id = $account AND kind = $kind)"
+            : "DELETE FROM tokens WHERE token_hash = $hash";
+        delete.Parameters.AddWithValue("$hash", tokenHash);
+        delete.Parameters.AddWithValue("$account", token.AccountId);
+        delete.Parameters.AddWithValue("$kind", kind);
+        delete.ExecuteNonQuery();
+        transaction.Commit();
+        return live ? token : null;
+    }
+
+    private static AccountToken? ReadToken(SqliteConnection connection, SqliteTransaction? transaction, string tokenHash)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT account_id, kind, subject, expires_at FROM tokens WHERE token_hash = $hash";
+        command.Parameters.AddWithValue("$hash", tokenHash);
+        using var reader = command.ExecuteReader();
+        return reader.Read()
+            ? new AccountToken(reader.GetString(0), reader.GetString(1), reader.IsDBNull(2) ? null : reader.GetString(2),
+                DateTimeOffset.Parse(reader.GetString(3), System.Globalization.CultureInfo.InvariantCulture))
+            : null;
     }
 
     public void UpdateProfile(string accountId, string nickname, long? profileId)
@@ -388,14 +502,14 @@ public sealed class BuildStore : IBuildStore
         return messages;
     }
 
-    // Databases made before a column existed (the late-game loop, the publisher's network) get it.
-    private static void AddColumn(SqliteConnection connection, string name, string type = "TEXT NULL")
+    // Databases made before a column existed (the late-game loop, the publisher's network, emails) get it.
+    private static void AddColumn(SqliteConnection connection, string name, string type = "TEXT NULL", string table = "builds")
     {
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT COUNT(*) FROM pragma_table_info('builds') WHERE name = $name";
+        command.CommandText = $"SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = $name";
         command.Parameters.AddWithValue("$name", name);
         if ((long)command.ExecuteScalar()! == 0)
-            Execute(connection, $"ALTER TABLE builds ADD COLUMN {name} {type}");
+            Execute(connection, $"ALTER TABLE {table} ADD COLUMN {name} {type}");
     }
 
     public (UseResult Result, int Uses) Use(string id, string visitorId, DateTimeOffset now)
