@@ -173,9 +173,13 @@ app.MapGet("/api/catalog", async (CancellationToken cancellationToken) =>
         ? Results.Ok(data)
         : Results.Problem("The unit catalog is not available right now.", statusCode: StatusCodes.Status503ServiceUnavailable));
 
-// What the page needs once: the current game patch (Site:CurrentPatch), to tell builds made for an older one.
-var currentPatch = BuildValidator.ValidPatch(app.Configuration["Site:CurrentPatch"]) ? app.Configuration["Site:CurrentPatch"] : null;
-app.MapGet("/api/site", () => Results.Ok(new { currentPatch }));
+// What the page needs once: the current game patch (Site:CurrentPatch, the default for new builds) and the last
+// patch that changed balance (Site:BalancePatch): a build made before that one may be outdated; a hotfix
+// without balance changes (3.0.4) does not flag the builds of the patch before it.
+string? Patch(string key) => BuildValidator.ValidPatch(app.Configuration[key]) ? app.Configuration[key] : null;
+var currentPatch = Patch("Site:CurrentPatch");
+var balancePatch = Patch("Site:BalancePatch") ?? currentPatch;
+app.MapGet("/api/site", () => Results.Ok(new { currentPatch, balancePatch }));
 
 app.MapGet("/icons", (string name) =>
     catalog.Portrait(name) is { } png ? Results.File(png, "image/png") : Results.NotFound());

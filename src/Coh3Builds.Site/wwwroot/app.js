@@ -9,8 +9,8 @@ const MODES = ['1v1', '2v2', '3v3', '4v4'];
 const CATEGORIES = [['infantry', 'Infantry'], ['team_weapons', 'Support weapons'], ['vehicles', 'Vehicles']];
 const app = document.getElementById('app');
 let catalog = null;
-/** What /api/site says once per page load: { currentPatch: "3.0.4" } (null when the server does not say). */
-let site = { currentPatch: null };
+/** What /api/site says once per page load: { currentPatch: "3.0.4", balancePatch: "3.0.3" } (null when the server does not say). */
+let site = { currentPatch: null, balancePatch: null };
 let alarm = null;
 let flash = null; // one-time message for the next page
 // When the visitor last scrolled by hand: following the next step waits a while after that.
@@ -350,7 +350,8 @@ function comparePatch(a, b) {
   }
   return 0;
 }
-const isOutdated = build => !!(build.patch && site.currentPatch && comparePatch(build.patch, site.currentPatch) < 0);
+// Outdated = made before the last patch that changed balance (a hotfix without balance changes flags nothing).
+const isOutdated = build => { const ref = site.balancePatch ?? site.currentPatch; return !!(build.patch && ref && comparePatch(build.patch, ref) < 0); };
 
 /** The patch a build was made for; an older one than the site's is flagged. */
 function patchTag(build) {
