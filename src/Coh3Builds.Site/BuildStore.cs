@@ -9,7 +9,10 @@ public enum ChangeResult { Done, NotFound, Forbidden }
 
 public enum LikeResult { Done, NotFound, TooManyFromNetwork }
 
-public enum BuildSort { Top, New }
+/// <summary>Most liked, newest, or most started (<see cref="IBuildStore.Use"/>).</summary>
+public enum BuildSort { Top, New, Used }
+
+public enum UseResult { Counted, AlreadyCounted, NotFound }
 
 /// <summary>
 /// Where the shared builds, likes and accounts live: <see cref="BuildStore"/> (one SQLite file, local) or
@@ -34,6 +37,9 @@ public interface IBuildStore
     /// <summary>A build with an owner changes only for that account (<paramref name="accountId"/>); one without, only with its edit token.</summary>
     ChangeResult Update(string id, string? token, BuildInput input, DateTimeOffset now, string? accountId = null);
     ChangeResult Delete(string id, string? token, string? accountId = null);
+    /// <summary>Counts that a visitor started the build's alarm: at most once per visitor, build and UTC day. Only a keyed
+    /// hash of visitor + build + day is kept (never the visitor id). Returns the build's count after it.</summary>
+    (UseResult Result, int Uses) Use(string id, string visitorId, DateTimeOffset now);
 
     // ---- accounts (see Accounts.cs) ----
     /// <summary>A new account; null when the username is taken (case does not matter).</summary>
@@ -165,6 +171,11 @@ public sealed class BuildStore : IBuildStore
                 build_id TEXT NOT NULL,
                 saved_at TEXT NOT NULL,
                 PRIMARY KEY (account_id, build_id));
+            CREATE TABLE IF NOT EXISTS uses_seen (
+                key TEXT PRIMARY KEY,
+                build_id TEXT NOT NULL,
+                day TEXT NOT NULL);
+            CREATE INDEX IF NOT EXISTS uses_seen_day ON uses_seen (day);
             """);
         AddColumn(connection, "loop");
         AddColumn(connection, "creator_network");
@@ -172,6 +183,8 @@ public sealed class BuildStore : IBuildStore
         AddColumn(connection, "owner_username");
         AddColumn(connection, "mode");
         AddColumn(connection, "patch");
+        AddColumn(connection, "source");
+        AddColumn(connection, "uses", "INTEGER NOT NULL DEFAULT 0");
         Execute(connection, """
             CREATE INDEX IF NOT EXISTS builds_created ON builds (created_at, creator_network);
             CREATE INDEX IF NOT EXISTS builds_owner ON builds (owner_id);
@@ -375,14 +388,51 @@ public sealed class BuildStore : IBuildStore
     }
 
     // Databases made before a column existed (the late-game loop, the publisher's network) get it.
-    private static void AddColumn(SqliteConnection connection, string name)
+    private static void AddColumn(SqliteConnection connection, string name, string type = "TEXT NULL")
     {
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT COUNT(*) FROM pragma_table_info('builds') WHERE name = $name";
         command.Parameters.AddWithValue("$name", name);
         if ((long)command.ExecuteScalar()! == 0)
-            Execute(connection, $"ALTER TABLE builds ADD COLUMN {name} TEXT NULL");
+            Execute(connection, $"ALTER TABLE builds ADD COLUMN {name} {type}");
     }
+
+    public (UseResult Result, int Uses) Use(string id, string visitorId, DateTimeOffset now)
+    {
+        var day = UseDay(now);
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction();
+        // Days already over are of no use: dropped as new ones come in, so the table stays one day big.
+        using (var old = connection.CreateCommand())
+        {
+            old.Transaction = transaction;
+            old.CommandText = "DELETE FROM uses_seen WHERE day < $day";
+            old.Parameters.AddWithValue("$day", day);
+            old.ExecuteNonQuery();
+        }
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            INSERT OR IGNORE INTO uses_seen (key, build_id, day) SELECT $key, $id, $day WHERE EXISTS (SELECT 1 FROM builds WHERE id = $id);
+            UPDATE builds SET uses = uses + 1 WHERE id = $id AND changes() = 1;
+            """;
+        command.Parameters.AddWithValue("$id", id);
+        command.Parameters.AddWithValue("$day", day);
+        command.Parameters.AddWithValue("$key", Keyed(UseKey(visitorId, id, day)));
+        var counted = command.ExecuteNonQuery() == 2; // the new day-entry and the count
+        using var read = connection.CreateCommand();
+        read.Transaction = transaction;
+        read.CommandText = "SELECT uses FROM builds WHERE id = $id";
+        read.Parameters.AddWithValue("$id", id);
+        var uses = read.ExecuteScalar();
+        transaction.Commit();
+        return uses is null ? (UseResult.NotFound, 0) : (counted ? UseResult.Counted : UseResult.AlreadyCounted, (int)(long)uses);
+    }
+
+    /// <summary>The UTC day a use counts in ("2026-11-29").</summary>
+    internal static string UseDay(DateTimeOffset now) => now.UtcDateTime.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+
+    internal static string UseKey(string visitorId, string buildId, string day) => $"use:{visitorId}:{buildId}:{day}";
 
     public CreatedCounts CountCreated(string network, DateTimeOffset since)
     {
@@ -421,7 +471,12 @@ public sealed class BuildStore : IBuildStore
     {
         using var connection = Open();
         using var command = connection.CreateCommand();
-        var order = sort == BuildSort.New ? "updated_at DESC" : "likes DESC, is_base DESC, updated_at DESC";
+        var order = sort switch
+        {
+            BuildSort.New => "updated_at DESC",
+            BuildSort.Used => "uses DESC, likes DESC, is_base DESC, updated_at DESC",
+            _ => "likes DESC, is_base DESC, updated_at DESC",
+        };
         command.CommandText = $"""
             SELECT *, {LikesColumn} FROM builds
             WHERE (is_base = 1 OR reports < {HideAtReports})
@@ -520,9 +575,9 @@ public sealed class BuildStore : IBuildStore
         using var connection = Open();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO builds (id, title, author, faction, battlegroup, vs_faction, notes, steps, loop, mode, patch, edit_token_hash, creator_network,
+            INSERT INTO builds (id, title, author, faction, battlegroup, vs_faction, notes, steps, loop, mode, patch, source, edit_token_hash, creator_network,
                 owner_id, owner_username, created_at, updated_at)
-            VALUES ($id, $title, $author, $faction, $battlegroup, $vs, $notes, $steps, $loop, $mode, $patch, $hash, $network, $owner, $username, $now, $now)
+            VALUES ($id, $title, $author, $faction, $battlegroup, $vs, $notes, $steps, $loop, $mode, $patch, $source, $hash, $network, $owner, $username, $now, $now)
             """;
         AddContent(command, input);
         command.Parameters.AddWithValue("$id", id);
@@ -546,7 +601,7 @@ public sealed class BuildStore : IBuildStore
         using var command = connection.CreateCommand();
         command.CommandText = """
             UPDATE builds SET title = $title, author = $author, faction = $faction, battlegroup = $battlegroup,
-                vs_faction = $vs, notes = $notes, steps = $steps, loop = $loop, mode = $mode, patch = $patch, updated_at = $now
+                vs_faction = $vs, notes = $notes, steps = $steps, loop = $loop, mode = $mode, patch = $patch, source = $source, updated_at = $now
             WHERE id = $id
             """;
         AddContent(command, input);
@@ -563,7 +618,10 @@ public sealed class BuildStore : IBuildStore
         if (check != ChangeResult.Done)
             return check;
         using var command = connection.CreateCommand();
-        command.CommandText = "DELETE FROM likes WHERE build_id = $id; DELETE FROM saved WHERE build_id = $id; DELETE FROM builds WHERE id = $id";
+        command.CommandText = """
+            DELETE FROM likes WHERE build_id = $id; DELETE FROM saved WHERE build_id = $id; DELETE FROM uses_seen WHERE build_id = $id;
+            DELETE FROM builds WHERE id = $id
+            """;
         command.Parameters.AddWithValue("$id", id);
         command.ExecuteNonQuery();
         return ChangeResult.Done;
@@ -585,11 +643,11 @@ public sealed class BuildStore : IBuildStore
         using var connection = Open();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO builds (id, title, author, faction, battlegroup, vs_faction, notes, steps, loop, mode, patch, is_base, seed_key, created_at, updated_at)
-            VALUES ($id, $title, $author, $faction, $battlegroup, $vs, $notes, $steps, $loop, $mode, $patch, 1, $seed, $now, $now)
+            INSERT INTO builds (id, title, author, faction, battlegroup, vs_faction, notes, steps, loop, mode, patch, source, is_base, seed_key, created_at, updated_at)
+            VALUES ($id, $title, $author, $faction, $battlegroup, $vs, $notes, $steps, $loop, $mode, $patch, $source, 1, $seed, $now, $now)
             ON CONFLICT (seed_key) DO UPDATE SET title = excluded.title, author = excluded.author, faction = excluded.faction,
                 battlegroup = excluded.battlegroup, vs_faction = excluded.vs_faction, notes = excluded.notes, steps = excluded.steps,
-                loop = excluded.loop, mode = excluded.mode, patch = excluded.patch,
+                loop = excluded.loop, mode = excluded.mode, patch = excluded.patch, source = excluded.source,
                 updated_at = CASE WHEN builds.steps = excluded.steps AND builds.title = excluded.title AND builds.loop IS excluded.loop
                     THEN builds.updated_at ELSE excluded.updated_at END
             """;
@@ -628,6 +686,7 @@ public sealed class BuildStore : IBuildStore
         command.Parameters.AddWithValue("$loop", input.Loop is null ? DBNull.Value : JsonSerializer.Serialize(input.Loop, Json));
         command.Parameters.AddWithValue("$mode", (object?)input.Mode ?? DBNull.Value);
         command.Parameters.AddWithValue("$patch", (object?)input.Patch ?? DBNull.Value);
+        command.Parameters.AddWithValue("$source", (object?)input.Source ?? DBNull.Value);
     }
 
     private static List<Build> ReadAll(SqliteCommand command)
@@ -649,7 +708,9 @@ public sealed class BuildStore : IBuildStore
                 Nullable("owner_username"),
                 Nullable("owner_id"),
                 Mode: Nullable("mode"),
-                Patch: Nullable("patch")));
+                Patch: Nullable("patch"),
+                Source: Nullable("source"),
+                Uses: (int)(long)reader["uses"]));
         }
         return builds;
     }

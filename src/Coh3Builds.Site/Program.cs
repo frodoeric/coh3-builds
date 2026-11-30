@@ -83,6 +83,9 @@ builder.Services.AddRateLimiter(options =>
     // The contact form: a few messages an hour per network is plenty for a person, little for a flood.
     options.AddPolicy("contact", context => RateLimitPartition.GetFixedWindowLimiter(Network(context),
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromHours(1) }));
+    // "Started this build" counts (once per visitor, build and day in the store): a player starts a few alarms an evening.
+    options.AddPolicy("uses", context => RateLimitPartition.GetFixedWindowLimiter(Network(context),
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(10) }));
     // Likes and unlikes are lighter, but still capped so a script cannot flip them all day.
     options.AddPolicy("likes", context => RateLimitPartition.GetFixedWindowLimiter(Network(context),
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(10) }));
@@ -178,7 +181,7 @@ app.MapGet("/icons", (string name) =>
     catalog.Portrait(name) is { } png ? Results.File(png, "image/png") : Results.NotFound());
 
 app.MapGet("/api/builds", (string? faction, string? battlegroup, string? vs, string? sort, string? mode) =>
-    store.List(Optional(faction), Optional(battlegroup), Optional(vs), sort == "new" ? BuildSort.New : BuildSort.Top,
+    store.List(Optional(faction), Optional(battlegroup), Optional(vs), sort switch { "new" => BuildSort.New, "used" => BuildSort.Used, _ => BuildSort.Top },
         BuildValidator.Modes.Contains(Optional(mode)) ? Optional(mode) : null));
 
 app.MapGet("/api/builds/{id}", (string id) => store.Get(id) is { } build ? Results.Ok(build) : Results.NotFound());
@@ -414,6 +417,15 @@ app.MapDelete("/api/builds/{id}/like", (string id, HttpRequest request) =>
     var (liked, likes) = store.LikeState(id, visitor);
     return Results.Ok(new { liked, likes });
 }).RequireRateLimiting("likes");
+
+// The page says once per load that the visitor pressed Start on a build; counted once per visitor, build and UTC day.
+app.MapPost("/api/builds/{id}/use", (string id, HttpRequest request) =>
+{
+    if (Visitor(request) is not { } visitor)
+        return BadVisitor();
+    var (result, uses) = store.Use(id, visitor, DateTimeOffset.UtcNow);
+    return result == UseResult.NotFound ? Results.NotFound() : Results.Ok(new { uses, counted = result == UseResult.Counted });
+}).RequireRateLimiting("uses");
 
 app.Run();
 

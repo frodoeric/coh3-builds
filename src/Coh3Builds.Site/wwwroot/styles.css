@@ -45,9 +45,17 @@ label.field > * { color: var(--text); font-size: 15px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; text-decoration: none; color: var(--text); display: flex; flex-direction: column; gap: 6px; }
 .card:hover { border-color: var(--accent); }
+/* The title's link covers the card; links and tooltips inside it sit above that cover. */
+.card { position: relative; }
+.card-link { color: inherit; text-decoration: none; }
+.card-link::after { content: ""; position: absolute; inset: 0; border-radius: 10px; }
+.card-link:focus-visible { outline: none; }
+.card:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.card .meta a, .card .tag[title], .card .badge-base, .card .uses { position: relative; z-index: 1; }
+.meta .source { font-style: italic; }
 .card .title { font-weight: 650; }
 .meta { color: var(--muted); font-size: 13px; }
-.badge-base { font-size: 11px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; margin-left: 6px; color: var(--muted); }
+.badge-base { font-size: 11px; font-weight: 650; background: var(--surface-2); border: 1px solid var(--accent); border-radius: 4px; padding: 0 6px; margin-left: 6px; color: var(--accent); cursor: help; vertical-align: middle; }
 .strip { display: flex; gap: 4px; flex-wrap: wrap; }
 
 .icon { width: 40px; height: 40px; border-radius: 6px; flex: none; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; color: #fff; overflow: hidden; background: var(--muted); }

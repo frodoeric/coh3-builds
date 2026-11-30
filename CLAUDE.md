@@ -130,7 +130,7 @@ de cada script na página para o navegador nunca usar uma cópia velha.
   por hora por IP e um campo escondido (`website`) que bots preenchem (mesma resposta, nada guardado).
 - **Builds de base** = `alarm-builds/*.json` (`BaseBuilds`, `seed_key` = nome do arquivo, atualizados quando o arquivo
   muda, validados como os do visitante; o que não passa vai para o log). Formato:
-  `{title, myFaction, mode?, patch?, vsFaction?, battlegroup?, loop?, steps:[{at:"m:ss", unitName, unitNamePt?, quantity, kind, squad, options}]}`.
+  `{title, myFaction, mode?, patch?, source?, vsFaction?, battlegroup?, loop?, steps:[{at:"m:ss", unitName, unitNamePt?, quantity, kind, squad, options}]}`.
   Sem nome de jogador nos arquivos (só "jogador do top"); desbloqueios de battlegroup entram como passos `note`.
   `top-build-*-1v1.json` não têm `battlegroup` (aparecem com qualquer filtro). **Não existe fonte pública de builds**
   (coh3stats/cohstats não têm dataset de build order; o cohdb mostra o build de cada replay, sem API nem licença):
@@ -148,6 +148,19 @@ de cada script na página para o navegador nunca usar uma cópia velha.
   com tooltip. Editor: campo de texto, padrão = patch atual num build novo (cópia e edição mantêm o do build). Importado de
   replay = patch atual. Builds de base: `"patch"` no JSON, tirado das notas (o mais novo citado). **A cada patch do jogo,
   troque `Site:CurrentPatch`** (no ar, a configuração do deploy, que fica no repositório privado, pode sobrescrever).
+- **Sinais que dizem algo**. (a) **Origem**: campo opcional `source` (até 80 caracteres, sem caracteres de controle),
+  coluna/campo `source`; o cartão mostra a origem no lugar de "by community" e, num build de conta, também "by
+  <nickname>" com link para o perfil (o cartão virou `div` com o link do título cobrindo tudo, `.card-link::after`, para o
+  link do autor funcionar dentro dele). Editor: "My own build" (sem `source`, aparece "by <nickname>"), "Imported from a
+  replay", "From a player…" (grava "From <texto>") e "Other…" (texto livre). "Use this build" de um replay põe "Imported
+  from a replay". Builds de base têm `"source"` no JSON. (b) O selo "base" virou **Official**, com tooltip. (c) **Usos**:
+  o primeiro Start de cada carregamento da página do build chama `POST /api/builds/{id}/use` com o `X-Visitor`; conta no
+  máximo uma vez por visitante, build e dia UTC (política `uses`: 30/10 min por rede). Guarda só o HMAC (chave dos likes)
+  de visitante + build + dia: SQLite na tabela `uses_seen` (dias passados são apagados a cada novo uso) + coluna `uses`
+  (`INTEGER NOT NULL DEFAULT 0`, `AddColumn` ganhou o tipo); Firestore em `builds/{id}/uses/{hash}` com `expiresAt` (dá
+  para ligar uma política de TTL do Firestore nesse campo, grupo de coleções `uses`) + `FieldValue.Increment` no campo
+  `uses`, na mesma transação. Apagar o build apaga os usos. "▶ used N×" nos cartões e na página (some com 0); a lista
+  ganhou a ordem "Most used" (`?sort=used`: usos, depois likes).
 - **Alarme no navegador** (`alarm.js`, porta do alarme desktop original): `speechSynthesis` e bipes por WebAudio. Cada
   unidade de um passo é pedida um tempo de build depois da anterior (30 s se desconhecido). **Voz**: `voicesFor` põe
   primeiro as neurais ("Natural"/"Online", Edge), depois as do Google (Chrome), por último as do Windows. Seletor

@@ -2,6 +2,7 @@
   "title": "Barracks Motor Pool",
   "mode": "1v1",
   "patch": "3.0.3",
+  "source": "Top 1v1 replays (1800+)",
   "myFaction": "Americans",
   "notes": "Barracks Motor Pool is the most played USF build that wins more than it loses in 1v1 at 1800+ average rating on cohdb (3.0.2-3.0.3). Times are the medians of four public 1v1 wins (3.0.1-3.0.2) by the #1 USF 1v1 player, against 1800-2200 opponents. Battlegroup call-ins are left out so it works with any battlegroup; spend command points as they come. From 20:30 a suggested loop (not from the replays) repeats every 3:00.",
   "steps": [

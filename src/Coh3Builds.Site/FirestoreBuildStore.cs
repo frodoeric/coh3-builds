@@ -213,9 +213,12 @@ public sealed partial class FirestoreBuildStore : IBuildStore
                 && (battlegroup is null || b.Battlegroup == battlegroup)
                 && (vsFaction is null || b.VsFaction is null || b.VsFaction == vsFaction)
                 && (mode is null || b.Mode is null || b.Mode == mode));
-        var ordered = sort == BuildSort.New
-            ? builds.OrderByDescending(b => b.UpdatedAt)
-            : builds.OrderByDescending(b => b.Likes).ThenByDescending(b => b.IsBase).ThenByDescending(b => b.UpdatedAt);
+        var ordered = sort switch
+        {
+            BuildSort.New => builds.OrderByDescending(b => b.UpdatedAt),
+            BuildSort.Used => builds.OrderByDescending(b => b.Uses).ThenByDescending(b => b.Likes).ThenByDescending(b => b.IsBase).ThenByDescending(b => b.UpdatedAt),
+            _ => builds.OrderByDescending(b => b.Likes).ThenByDescending(b => b.IsBase).ThenByDescending(b => b.UpdatedAt),
+        };
         return ordered.Take(200).ToList();
     }
 
@@ -247,6 +250,33 @@ public sealed partial class FirestoreBuildStore : IBuildStore
             });
             transaction.Update(build, "likes", FieldValue.Increment(1));
             return LikeResult.Done;
+        }));
+    }
+
+    // One document per visitor, build and day in builds/{id}/uses (id = keyed hash, nothing in the clear), with expiresAt
+    // for a Firestore TTL policy to clear the old ones; the count itself is a field of the build, raised in the same transaction.
+    public (UseResult Result, int Uses) Use(string id, string visitorId, DateTimeOffset now)
+    {
+        if (!ValidId(id))
+            return (UseResult.NotFound, 0);
+        var day = BuildStore.UseDay(now);
+        var build = _builds.Document(id);
+        var seen = build.Collection("uses").Document(Keyed(BuildStore.UseKey(visitorId, id, day)));
+        return Wait(_db.RunTransactionAsync(async transaction =>
+        {
+            var doc = await transaction.GetSnapshotAsync(build);
+            if (!doc.Exists)
+                return (UseResult.NotFound, 0);
+            var uses = (int)Num(doc, "uses");
+            if ((await transaction.GetSnapshotAsync(seen)).Exists)
+                return (UseResult.AlreadyCounted, uses);
+            transaction.Create(seen, new Dictionary<string, object>
+            {
+                ["day"] = day,
+                ["expiresAt"] = Timestamp.FromDateTime(now.UtcDateTime.Date.AddDays(2)),
+            });
+            transaction.Update(build, "uses", FieldValue.Increment(1));
+            return (UseResult.Counted, uses + 1);
         }));
     }
 
@@ -295,6 +325,7 @@ public sealed partial class FirestoreBuildStore : IBuildStore
         fields["isBase"] = false;
         fields["reports"] = 0;
         fields["likes"] = 0;
+        fields["uses"] = 0;
         fields["createdAt"] = Timestamp.FromDateTimeOffset(now);
         Wait(_builds.Document(id).CreateAsync(fields));
         return (Get(id)!, token);
@@ -342,9 +373,10 @@ public sealed partial class FirestoreBuildStore : IBuildStore
             return ChangeResult.NotFound;
         if (!MayChange(doc, token, accountId))
             return ChangeResult.Forbidden;
-        // The build first (a like after this finds no build), then its likes, 500 per batch (the batch limit).
+        // The build first (a like after this finds no build), then its likes and uses, 500 per batch (the batch limit).
         Wait(doc.Reference.DeleteAsync());
-        var likes = Wait(doc.Reference.Collection("likes").GetSnapshotAsync()).Documents;
+        var likes = Wait(doc.Reference.Collection("likes").GetSnapshotAsync()).Documents
+            .Concat(Wait(doc.Reference.Collection("uses").GetSnapshotAsync()).Documents);
         foreach (var chunk in likes.Chunk(500))
         {
             var batch = _db.StartBatch();
@@ -453,6 +485,7 @@ public sealed partial class FirestoreBuildStore : IBuildStore
         Optional("loopEvery", input.Loop?.Every);
         Optional("mode", input.Mode);
         Optional("patch", input.Patch);
+        Optional("source", input.Source);
         return fields;
     }
 
@@ -487,5 +520,7 @@ public sealed partial class FirestoreBuildStore : IBuildStore
         Str(doc, "ownerUsername"),
         Str(doc, "ownerId"),
         Mode: Str(doc, "mode"),
-        Patch: Str(doc, "patch"));
+        Patch: Str(doc, "patch"),
+        Source: Str(doc, "source"),
+        Uses: (int)Num(doc, "uses"));
 }
