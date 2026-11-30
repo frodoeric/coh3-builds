@@ -143,6 +143,21 @@ export function voicesFor(language) {
   return voices.map((v, i) => ({ v, i })).sort((a, b) => score(a.v) - score(b.v) || a.i - b.i).map(x => x.v);
 }
 
+/** The line the "Test voice" buttons say: a warning with a choice, as the alarm says them. */
+export function sampleLine(pt) {
+  return pt
+    ? 'Em 10 segundos: 2 Infantry Section. Se vir veículos leves, equipar Infantry Section com Boys Anti-tank Rifle. Senão, guarde a munição.'
+    : 'In 10 seconds: 2 Infantry Section. If you see light vehicles, Boys Anti-tank Rifle on Infantry Section. Otherwise, save the munitions.';
+}
+
+// One audio context for the page: browsers allow sound only after a click, and only a few contexts.
+let sharedAudio = null;
+function audioContext() {
+  sharedAudio ??= new AudioContext();
+  sharedAudio.resume();
+  return sharedAudio;
+}
+
 export function clock(seconds) {
   const s = Math.max(0, Math.floor(seconds));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -150,11 +165,12 @@ export function clock(seconds) {
 
 /** Plays a build. onChange() is called on every tick and state change. */
 export class BuildAlarm {
-  constructor({ steps, signals, language, voiceName = '', leadSeconds, onChange }) {
+  constructor({ steps, signals, language, voiceName = '', volume = 1, leadSeconds, onChange }) {
     this.steps = steps;
     this.signals = signals;
     this.language = language; // 'pt-BR' or 'en-US'
     this.voiceName = voiceName; // '' = the best voice for the language (voicesFor)
+    this.volume = volume; // 0 to 1, for the voice and the beeps alike
     this.leadSeconds = leadSeconds;
     this.onChange = onChange;
     this.running = false;
@@ -170,8 +186,7 @@ export class BuildAlarm {
 
   start() {
     // Created on the click that starts it: browsers only allow sound after a user gesture.
-    this.audio ??= new AudioContext();
-    this.audio.resume();
+    this.audio = audioContext();
     speechSynthesis.cancel();
     this.warned = this.steps.map(() => false);
     this.done = this.steps.map(() => false);
@@ -235,9 +250,18 @@ export class BuildAlarm {
     this.onChange?.();
   }
 
+  /** A sample warning and the two beeps at this alarm's language, voice and volume, to check the sound (call it on a click). */
+  sample() {
+    this.audio = audioContext();
+    speechSynthesis.cancel();
+    this.beep();
+    this.say(sampleLine(this.pt));
+  }
+
   say(text) {
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = this.language;
+    utterance.volume = this.volume;
     const voices = voicesFor(this.language);
     const voice = voices.find(v => v.name === this.voiceName) ?? voices[0];
     if (voice) utterance.voice = voice;
@@ -245,14 +269,15 @@ export class BuildAlarm {
   }
 
   beep() {
-    if (!this.audio) return;
+    if (!this.audio || !(this.volume > 0)) return;
     const now = this.audio.currentTime;
+    const peak = 0.25 * Math.min(1, this.volume);
     for (const offset of [0, 0.22]) {
       const osc = this.audio.createOscillator();
       const gain = this.audio.createGain();
       osc.frequency.value = 880;
-      gain.gain.setValueAtTime(0.25, now + offset);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.15);
+      gain.gain.setValueAtTime(peak, now + offset);
+      gain.gain.exponentialRampToValueAtTime(Math.min(0.001, peak / 2), now + offset + 0.15);
       osc.connect(gain).connect(this.audio.destination);
       osc.start(now + offset);
       osc.stop(now + offset + 0.16);

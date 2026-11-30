@@ -182,6 +182,13 @@ de cada script na página para o navegador nunca usar uma cópia velha.
   "ancona_railyard_2p" → "Ancona Railyard"); no editor, texto livre com `datalist` dos mapas que os builds já usam; "Use
   this build" de um replay põe o mapa do replay. Nenhum build de base é de um mapa só (nenhum cita Ancona Railyard ou
   outro mapa), então nenhum tem `"map"`.
+- **Teste de voz no cabeçalho**: botão "🔊 Test voice" no topo de todas as páginas (`index.html`; no celular só o 🔊) abre
+  um painel com Language (English/Português), Voice (a mesma lista e preferência por idioma do alarme), **Volume** (0–100%,
+  `prefs.volume`, padrão 100) e "▶ Play", que dá os dois bipes e fala a frase de exemplo (`sampleLine` no `alarm.js`). O
+  alarme usa o mesmo volume na fala (`SpeechSynthesisUtterance.volume`) e nos bipes (ganho do WebAudio; 0 = sem bipe). O
+  "Test voice" da página do build usa o mesmo código (`playSample`/`BuildAlarm.sample`); mudar idioma, voz ou volume no
+  painel com o alarme tocando vale na hora, sem reiniciar (`onVoicePrefs`). Um só `AudioContext` por página
+  (`audioContext()`). Fecha com ×, Esc ou clique fora.
 - **Alarme no navegador** (`alarm.js`, porta do alarme desktop original): `speechSynthesis` e bipes por WebAudio. Cada
   unidade de um passo é pedida um tempo de build depois da anterior (30 s se desconhecido). **Voz**: `voicesFor` põe
   primeiro as neurais ("Natural"/"Online", Edge), depois as do Google (Chrome), por último as do Windows. Seletor
