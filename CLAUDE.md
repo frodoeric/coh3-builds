@@ -67,7 +67,7 @@ de cada script na página para o navegador nunca usar uma cópia velha.
   login levam para lá, o rascunho espera), `#/me` (meus builds, salvos, editar perfil, trocar senha, sair),
   `#/u/<usuário>` (perfil público). **Salvos**: "☆ Save" guarda no perfil (`saved`). **API**:
   `GET /api/account/me`, `POST /api/account/register|login|logout|claim`, `PUT /api/account/me|password`,
-  `GET /api/account/builds`, `GET|PUT|DELETE /api/builds/{id}/save`, `GET /api/users/{usuário}`, e os do e-mail (abaixo). Limites: login/troca
+  `GET /api/account/builds`, `GET|PUT|DELETE /api/builds/{id}/save`, `GET /api/users/{usuário}`, e os do e-mail e da senha (abaixo). Limites: login/troca
   de senha 10/10 min por rede (`auth`), cadastro 5 por dia por rede (`register`). **Armazenamento**: SQLite
   (`accounts`, `sessions`, `saved`, colunas em `builds`) e Firestore (`accounts/{id}` +
   `accounts/{id}/saved/{buildId}`, `usernames/{usuário minúsculo}` → id, criado em transação junto com a conta para o
@@ -100,6 +100,20 @@ de cada script na página para o navegador nunca usar uma cópia velha.
   sempre de `Site:PublicUrl`** (padrão `https://coh3builds.com` no `appsettings.json`), nunca do Host da requisição.
   **Testar local**: `Site__PublicUrl=http://127.0.0.1:5180` (e de preferência `Site__DatabasePath` num banco
   temporário) e copiar o link do log.
+- **Esqueci a senha** (por e-mail). Login → "Forgot password?" → `#/forgot` (um campo, Email) → `POST
+  /api/account/forgot {email}`: **sempre a mesma resposta** ("If that email belongs to an account with a confirmed
+  email, we sent a link.") **e o mesmo tempo** (1,5 s): o trabalho (achar a conta, criar o token, mandar) corre ao lado
+  de um atraso fixo e a resposta não espera o provedor de e-mail; o trabalho continua dentro da requisição, onde a CPU
+  não é estrangulada (no ar a CPU só anda durante requisições). Manda **só para e-mail confirmado**; token `reset`, 1 h,
+  uso único, preso ao hash do e-mail (trocar o e-mail invalida o link). Limites: 3 por hora por rede (429, que não
+  revela nada) e 3 por hora por conta (passou disso, nada é mandado, mesma resposta). O link
+  `<Site:PublicUrl>/#/reset?token=…` abre a página com a senha nova duas vezes → `POST /api/account/reset {token,
+  password}`: as regras de senha de sempre são checadas **antes** de gastar o link (`IBuildStore.FindToken` lê sem
+  usar; depois `ConsumeToken`, atômico — no Firestore em transação); grava o hash novo, **apaga todas as sessões da conta**
+  (`DeleteSessions`) e manda entrar de novo (`#/login`). Depois de um reset ou de uma troca de senha no perfil vai um
+  aviso curto "Your coh3builds password was changed" ao e-mail da conta, **só se confirmado** (um e-mail não confirmado
+  pode ser de outra pessoa, por erro de digitação). Conta sem e-mail confirmado não recupera a senha por e-mail: a página
+  aponta para o formulário de contato.
 - **Importar build de um replay**. Página `#/import` (só com login): o jogador escolhe um `.rec` e a página manda o
   arquivo cru (`POST /api/import/replay`, `application/octet-stream`, até 20 MB: o limite de 256 KB das outras
   requisições é trocado só aqui). O servidor grava num arquivo temporário, roda o `replay-cli` e o

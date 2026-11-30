@@ -1248,7 +1248,8 @@ function loginPage(params) {
   } },
     field('Username', username), field('Password', password), status,
     h('div', { class: 'row' }, submit, h('span', { class: 'muted' }, 'No account yet? ',
-      h('a', { href: `#/signup${params.get('next') ? `?next=${encodeURIComponent(params.get('next'))}` : ''}` }, 'Sign up'))));
+      h('a', { href: `#/signup${params.get('next') ? `?next=${encodeURIComponent(params.get('next'))}` : ''}` }, 'Sign up'))),
+    h('p', { class: 'small' }, h('a', { href: '#/forgot' }, 'Forgot password?')));
   render(showFlash(), h('h1', {}, 'Log in'), form);
   username.focus();
 }
@@ -1408,6 +1409,66 @@ async function mePage() {
       h('section', {}, h('h2', {}, 'Profile'), profileForm),
       h('section', {}, h('h2', {}, 'Email'), emailForm),
       h('section', {}, h('h2', {}, 'Password'), passwordForm)));
+}
+
+/** "Forgot password?": the answer is always the same, so it never tells whether the email has an account. */
+function forgotPage() {
+  const email = h('input', { type: 'email', autocomplete: 'email', maxlength: 254, required: true });
+  const status = h('p', { role: 'status' });
+  const submit = h('button', { class: 'btn primary', type: 'submit' }, 'Send me a link');
+  const form = h('form', { class: 'account-form', onsubmit: async e => {
+    e.preventDefault();
+    submit.disabled = true;
+    status.className = 'muted';
+    status.textContent = 'Sending…';
+    try {
+      const result = await api('/api/account/forgot', { method: 'POST', body: JSON.stringify({ email: email.value.trim() }) });
+      render(h('h1', {}, 'Check your email'), h('p', {}, result.message),
+        h('p', { class: 'muted' }, 'The link works for 1 hour. Nothing arrived? Look in the spam folder. Accounts without a confirmed email cannot be recovered by email: use the contact form.'),
+        h('div', { class: 'row' }, h('a', { class: 'btn', href: '#/login' }, 'Back to log in'), h('a', { class: 'btn', href: '#/contact' }, 'Contact')));
+    } catch (error) {
+      status.className = 'error';
+      status.textContent = error.message;
+      submit.disabled = false;
+    }
+  } }, field('Email', email, 'The email of your account. A link to choose a new password goes there if it is confirmed.'), status,
+    h('div', { class: 'row' }, submit, h('a', { href: '#/login' }, 'Back to log in')));
+  render(h('h1', {}, 'Forgot password'), form);
+  email.focus();
+}
+
+/** The link from the reset email: a new password, twice. Every session of the account ends; then the player logs in. */
+function resetPage(params) {
+  const token = takeToken(params, 'reset');
+  if (!token) {
+    render(h('h1', {}, 'Reset password'), h('p', { class: 'error' }, 'This link has no token. Open the link from the email again, or ask for a new one.'),
+      h('a', { class: 'btn', href: '#/forgot' }, 'Ask for a new link'));
+    return;
+  }
+  const password = h('input', { type: 'password', autocomplete: 'new-password', maxlength: 128, required: true, placeholder: 'at least 8 characters' });
+  const repeat = h('input', { type: 'password', autocomplete: 'new-password', maxlength: 128, required: true });
+  const status = h('p', { class: 'error', role: 'status' });
+  const submit = h('button', { class: 'btn primary', type: 'submit' }, 'Set new password');
+  const form = h('form', { class: 'account-form', onsubmit: async e => {
+    e.preventDefault();
+    status.textContent = '';
+    if (password.value !== repeat.value) { status.textContent = 'The passwords are not the same.'; return; }
+    submit.disabled = true;
+    try {
+      await api('/api/account/reset', { method: 'POST', body: JSON.stringify({ token, password: password.value }) });
+      // Logged out everywhere, this browser too.
+      me = null;
+      renderNav();
+      render(h('h1', {}, 'Password changed'),
+        h('p', {}, 'Your new password is set and you were logged out on every device. Log in with the new password.'),
+        h('a', { class: 'btn primary', href: '#/login' }, 'Log in'));
+    } catch (error) {
+      status.textContent = error.message;
+      submit.disabled = false;
+    }
+  } }, field('New password', password), field('New password again', repeat), status, h('div', { class: 'row' }, submit));
+  render(h('h1', {}, 'Choose a new password'), form);
+  password.focus();
 }
 
 /** The token of a link from an email (#/verify?token=…), taken out of the address bar so it stays out of the history. */
@@ -1601,6 +1662,8 @@ async function route() {
     else if (parts[0] === 'signup') signupPage(params);
     else if (parts[0] === 'me') await mePage();
     else if (parts[0] === 'verify') await verifyPage(params);
+    else if (parts[0] === 'forgot') forgotPage();
+    else if (parts[0] === 'reset') resetPage(params);
     else if (parts[0] === 'import') await importPage();
     else if (parts[0] === 'u' && parts[1]) await userPage(decodeURIComponent(parts[1]));
     else if (parts[0] === 'new') await editorPage({ from: params.get('from') });

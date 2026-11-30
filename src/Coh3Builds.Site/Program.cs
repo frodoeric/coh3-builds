@@ -276,7 +276,7 @@ app.MapPost("/api/account/register", async (RegisterInput input, HttpContext con
     if (store.CreateAccount(input.Username!, Passwords.Hash(input.Password!), nickname, input.ProfileId, now, email) is not { } account)
         return Results.Json(new { errors = new[] { store.FindAccount(input.Username!) is not null
             ? "This username is taken. Pick another."
-            : "This email is already used by another account. Log in instead." } },
+            : "This email is already used by another account. Log in, or reset the password from the login page." } },
             statusCode: StatusCodes.Status409Conflict);
     Sessions.Start(context, store, account.Id, now);
     app.Logger.LogInformation("Account created."); // never which
@@ -357,7 +357,7 @@ app.MapPut("/api/account/me", (ProfileInput input, HttpContext context) =>
     return Results.Ok(new { account = AccountView(store.GetAccount(me.Id)!) });
 }).RequireRateLimiting("writes");
 
-app.MapPut("/api/account/password", (PasswordInput input, HttpContext context) =>
+app.MapPut("/api/account/password", async (PasswordInput input, HttpContext context, CancellationToken cancellationToken) =>
 {
     if (Me(context) is not { } me)
         return NeedLogin();
@@ -367,6 +367,71 @@ app.MapPut("/api/account/password", (PasswordInput input, HttpContext context) =
     if (errors.Count > 0)
         return Results.BadRequest(new { errors });
     store.SetPassword(me.Id, Passwords.Hash(input.New!));
+    await NotifyPasswordChanged(me, cancellationToken);
+    return Results.NoContent();
+}).RequireRateLimiting("auth");
+
+// "Your password was changed", to a confirmed email only (an unconfirmed one may be a typo: someone else's address).
+async Task NotifyPasswordChanged(Account account, CancellationToken cancellationToken)
+{
+    if (account is { Email: { } email, EmailVerified: true })
+        await emailSender.SendAsync(accountEmails.PasswordChanged(email), cancellationToken);
+}
+
+// Forgot password: always the same answer, after the same time, whether or not the email has an account, so the form
+// tells nobody which emails are here. A link goes only to a confirmed email, at most 3 an hour per account (and the
+// endpoint takes 3 an hour per network). The work runs beside a fixed delay: the answer never waits for the email
+// provider (so its speed tells nothing), and the CPU work still happens inside the request (where it is billed and
+// not throttled).
+var resetMail = new MailLimiter();
+var forgotAnswer = TimeSpan.FromSeconds(1.5);
+app.MapPost("/api/account/forgot", async (EmailInput input, HttpContext context) =>
+{
+    var errors = AccountValidator.CheckEmail(input.Email, out var email);
+    if (errors.Count > 0)
+        return Results.BadRequest(new { errors });
+    if (!resetMail.TryNetwork(Networks.Of(context.Connection.RemoteIpAddress)))
+        return Results.Json(new { errors = new[] { "Too many requests from your network. Wait an hour and try again." } }, statusCode: StatusCodes.Status429TooManyRequests);
+    var answer = Task.Delay(forgotAnswer);
+    var work = Task.Run(async () =>
+    {
+        try
+        {
+            if (store.FindAccountByEmail(email!) is { Email: { } confirmed, EmailVerified: true } account && resetMail.TryAccount(account.Id))
+            {
+                var token = AccountTokens.Issue(store, account.Id, AccountTokens.Reset, AccountTokens.EmailSubject(confirmed), DateTimeOffset.UtcNow);
+                await emailSender.SendAsync(accountEmails.Reset(confirmed, token), CancellationToken.None);
+            }
+        }
+        catch (Exception ex)
+        {
+            app.Logger.LogWarning("Password reset email failed: {Error}.", ex.GetType().Name);
+        }
+    });
+    await Task.WhenAny(work, answer);
+    await answer;
+    return Results.Ok(new { message = "If that email belongs to an account with a confirmed email, we sent a link." });
+});
+
+// The link from the reset email sets a new password (same rules as always), then ends every session of the account.
+// The form is checked before the link is spent; the link works only while the account still has the confirmed email it
+// was sent to.
+app.MapPost("/api/account/reset", async (ResetInput input, CancellationToken cancellationToken) =>
+{
+    var invalid = Results.BadRequest(new { errors = new[] { "This link does not work: it was already used or has expired. Ask for a new one." } });
+    var now = DateTimeOffset.UtcNow;
+    if (AccountTokens.HashOf(input.Token) is not { } hash || store.FindToken(hash, AccountTokens.Reset, now) is not { } found
+        || store.GetAccount(found.AccountId) is not { Email: { } email, EmailVerified: true } account || AccountTokens.EmailSubject(email) != found.Subject)
+        return invalid;
+    var errors = AccountValidator.CheckPassword(input.Password, account.Username);
+    if (errors.Count > 0)
+        return Results.BadRequest(new { errors });
+    if (store.ConsumeToken(hash, AccountTokens.Reset, now) is null)
+        return invalid; // used by another request meanwhile
+    store.SetPassword(account.Id, Passwords.Hash(input.Password!));
+    store.DeleteSessions(account.Id);
+    app.Logger.LogInformation("Password reset."); // never whose
+    await NotifyPasswordChanged(account, cancellationToken);
     return Results.NoContent();
 }).RequireRateLimiting("auth");
 

@@ -267,6 +267,28 @@ public sealed partial class FirestoreBuildStore : IBuildStore
             Wait(_sessions.Document(tokenHash).DeleteAsync());
     }
 
+    // An account has a handful of sessions (one per device and login in 30 days), 500 per batch at most anyway.
+    public void DeleteSessions(string accountId)
+    {
+        if (!ValidId(accountId))
+            return;
+        foreach (var chunk in Wait(_sessions.WhereEqualTo("accountId", accountId).GetSnapshotAsync()).Documents.Chunk(500))
+        {
+            var batch = _db.StartBatch();
+            foreach (var session in chunk)
+                batch.Delete(session.Reference);
+            Wait(batch.CommitAsync());
+        }
+    }
+
+    public AccountToken? FindToken(string tokenHash, string kind, DateTimeOffset now)
+    {
+        if (!HashPattern().IsMatch(tokenHash))
+            return null;
+        var doc = Wait(_tokens.Document(tokenHash).GetSnapshotAsync());
+        return doc.Exists && ToToken(doc) is { } token && token.Kind == kind && token.ExpiresAt > now ? token : null;
+    }
+
     public IReadOnlyList<Build> BuildsBy(string accountId) =>
         !ValidId(accountId) ? [] : Wait(_builds.WhereEqualTo("ownerId", accountId).GetSnapshotAsync()).Documents
             .Select(ToBuild).OrderByDescending(b => b.UpdatedAt).ToList();
