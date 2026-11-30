@@ -65,7 +65,7 @@ const tokens = () => store.get('coh3-build-tokens', {});
 // so their language is dropped once and the alarm starts in English.
 const PREFS_KEY = 'coh3-build-prefs';
 const PREFS_VERSION = 2;
-const defaultPrefs = { language: 'en-US', voices: {}, lead: 10, author: '', mode: '', faction: '', battlegroup: '', vs: '', sort: 'top',
+const defaultPrefs = { language: 'en-US', voices: {}, volume: 100, lead: 10, author: '', mode: '', faction: '', battlegroup: '', vs: '', sort: 'top',
   patch: '', map: '', q: '', scope: 'all' };
 function storedPrefs() {
   const saved = store.get(PREFS_KEY, {});
@@ -74,6 +74,87 @@ function storedPrefs() {
   return { ...rest, v: PREFS_VERSION };
 }
 const prefs = () => ({ ...defaultPrefs, ...storedPrefs() });
+
+// ---------- voice and volume ----------
+// One setting for the whole site (prefs: language, voices per language, volume 0–100): the alarm, the build page's
+// "Test voice" and the header's voice check all use it.
+
+const volumeOf = p => Math.max(0, Math.min(100, Number(p.volume ?? 100) || 0)) / 100;
+const voiceSettings = () => { const p = prefs(); return { language: p.language, voiceName: p.voices?.[p.language] ?? '', volume: volumeOf(p) }; };
+
+/** Says the sample line with the two beeps, at this language, voice and volume. */
+function playSample({ language, voiceName, volume }) {
+  new BuildAlarm({ steps: [], signals: catalog?.signals ?? {}, language, voiceName, volume, leadSeconds: 10 }).sample();
+}
+
+/** Fills a Voice select for a language, best voice first; returns the voice kept ('' = the best one). */
+function fillVoiceSelect(select, hint, language, voiceName) {
+  const voices = voicesFor(language);
+  if (voiceName && !voices.some(v => v.name === voiceName)) voiceName = '';
+  select.replaceChildren(
+    h('option', { value: '', selected: !voiceName }, voices[0] ? `Best: ${voices[0].name}` : 'Browser default'),
+    ...voices.map(v => h('option', { value: v.name, selected: v.name === voiceName }, v.name)));
+  // Only neural voices (Edge's "Natural") and Google's (Chrome) sound natural; the Windows desktop ones are robotic.
+  if (hint) hint.textContent = voices.some(v => /natural|online|neural|google/i.test(v.name)) ? ''
+    : 'For a more natural voice, open this page in Microsoft Edge (its “Natural” voices) or Google Chrome.';
+  return voiceName;
+}
+
+const languageOptions = language => [['en-US', 'English'], ['pt-BR', 'Português']]
+  .map(([value, label]) => h('option', { value, selected: value === language }, label));
+
+/** The open build page's hook: the header panel changed the language, voice or volume. */
+let onVoicePrefs = null;
+let voicePanel = null;
+
+/** The header's "Test voice": language, voice and volume, and a Play button, to check the sound before a match. */
+function renderVoicePanel() {
+  const settings = voiceSettings();
+  const changed = () => { onVoicePrefs?.(); };
+  const voiceSelect = h('select', { 'aria-label': 'Voice', onchange: e => {
+    savePrefs({ voices: { ...prefs().voices, [settings.language]: e.target.value } });
+    changed();
+  } });
+  const hint = h('p', { class: 'muted small' });
+  fillVoiceSelect(voiceSelect, hint, settings.language, settings.voiceName);
+  const percent = h('span', { class: 'volume-value' }, `${Math.round(settings.volume * 100)}%`);
+  voicePanel.replaceChildren(
+    h('div', { class: 'voice-panel-head' }, h('strong', {}, 'Check the alarm’s sound'),
+      h('button', { class: 'x', title: 'Close', 'aria-label': 'Close', onclick: closeVoicePanel }, '×')),
+    h('label', { class: 'field' }, 'Language', h('select', { onchange: e => { savePrefs({ language: e.target.value }); changed(); renderVoicePanel(); } },
+      languageOptions(settings.language))),
+    h('label', { class: 'field' }, 'Voice', voiceSelect), hint,
+    h('label', { class: 'field' }, h('span', {}, 'Volume ', percent),
+      h('input', { type: 'range', min: 0, max: 100, step: 5, value: Math.round(settings.volume * 100), 'aria-label': 'Volume',
+        oninput: e => { percent.textContent = `${e.target.value}%`; savePrefs({ volume: Number(e.target.value) }); changed(); } })),
+    h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: () => playSample(voiceSettings()) }, '▶ Play'),
+      h('span', { class: 'muted small' }, 'A sample warning and the two beeps.')));
+}
+
+const refillVoicePanel = () => { if (voicePanel) renderVoicePanel(); };
+
+function openVoicePanel() {
+  const button = document.getElementById('voice-test');
+  voicePanel = h('div', { id: 'voice-panel', class: 'voice-panel', role: 'dialog', 'aria-label': 'Check the alarm’s sound' });
+  renderVoicePanel();
+  button.after(voicePanel);
+  button.setAttribute('aria-expanded', 'true');
+  speechSynthesis.addEventListener('voiceschanged', refillVoicePanel);
+}
+
+function closeVoicePanel() {
+  if (!voicePanel) return;
+  voicePanel.remove();
+  voicePanel = null;
+  document.getElementById('voice-test')?.setAttribute('aria-expanded', 'false');
+  speechSynthesis.removeEventListener('voiceschanged', refillVoicePanel);
+}
+
+document.getElementById('voice-test')?.addEventListener('click', () => voicePanel ? closeVoicePanel() : openVoicePanel());
+document.addEventListener('click', e => {
+  if (voicePanel && !voicePanel.contains(e.target) && !e.target.closest?.('#voice-test')) closeVoicePanel();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeVoicePanel(); });
 
 /** A random id for this browser, so a like counts once without an account. Only its hash is stored by the site. */
 function visitorId() {
@@ -496,7 +577,8 @@ async function buildPage(id) {
   const p = prefs();
   const token = tokens()[id];
   // voiceName '' = the best voice of the language (voicesFor); a picked one is remembered per language.
-  const settings = { language: p.language, voiceName: p.voices?.[p.language] ?? '', lead: Number(p.lead) || 10, opponent: build.vsFaction ?? '', follow: p.follow ?? true };
+  const settings = { language: p.language, voiceName: p.voices?.[p.language] ?? '', volume: volumeOf(p), lead: Number(p.lead) || 10,
+    opponent: build.vsFaction ?? '', follow: p.follow ?? true };
 
   const clockEl = h('div', { class: 'clock' }, '0:00');
   const nextEl = h('div', { class: 'next-line muted' }, 'Press Start when the match begins.');
@@ -533,7 +615,8 @@ async function buildPage(id) {
   function setupAlarm() {
     alarm?.stop();
     const steps = alarmSteps();
-    alarm = new BuildAlarm({ steps, signals: catalog.signals, language: settings.language, voiceName: settings.voiceName, leadSeconds: settings.lead, onChange: update });
+    alarm = new BuildAlarm({ steps, signals: catalog.signals, language: settings.language, voiceName: settings.voiceName, volume: settings.volume,
+      leadSeconds: settings.lead, onChange: update });
     followed = null;
     // One row per unit of the first time through; the loop's later rounds light up the same rows.
     rows = steps.filter(step => step.round === 0).map(step => ({
@@ -587,21 +670,28 @@ async function buildPage(id) {
   const voiceSelect = h('select', { 'aria-label': 'Voice', onchange: e => {
     settings.voiceName = e.target.value;
     savePrefs({ voices: { ...prefs().voices, [settings.language]: settings.voiceName } });
+    refillVoicePanel();
     setupAlarm();
   } });
   const voiceHint = h('p', { class: 'muted small' });
-  function fillVoices() {
-    const voices = voicesFor(settings.language);
-    if (settings.voiceName && !voices.some(v => v.name === settings.voiceName)) settings.voiceName = '';
-    voiceSelect.replaceChildren(
-      h('option', { value: '', selected: !settings.voiceName }, voices[0] ? `Best: ${voices[0].name}` : 'Browser default'),
-      ...voices.map(v => h('option', { value: v.name, selected: v.name === settings.voiceName }, v.name)));
-    // Only neural voices (Edge's "Natural") and Google's (Chrome) sound natural; the Windows desktop ones are robotic.
-    voiceHint.textContent = voices.some(v => /natural|online|neural|google/i.test(v.name)) ? ''
-      : 'For a more natural voice, open this page in Microsoft Edge (its “Natural” voices) or Google Chrome.';
-  }
+  const fillVoices = () => { settings.voiceName = fillVoiceSelect(voiceSelect, voiceHint, settings.language, settings.voiceName); };
   fillVoices();
   speechSynthesis.addEventListener('voiceschanged', fillVoices);
+  const languageSelect = h('select', { onchange: e => {
+    settings.language = e.target.value;
+    settings.voiceName = prefs().voices?.[settings.language] ?? '';
+    savePrefs({ language: e.target.value });
+    fillVoices();
+    refillVoicePanel();
+    setupAlarm();
+  } }, languageOptions(settings.language));
+  // The header's voice check changed the setting: the running alarm keeps going with the new voice or volume.
+  onVoicePrefs = () => {
+    Object.assign(settings, voiceSettings());
+    languageSelect.value = settings.language;
+    fillVoices();
+    if (alarm) Object.assign(alarm, { language: settings.language, voiceName: settings.voiceName, volume: settings.volume });
+  };
 
   const player = h('aside', { class: 'player' },
     clockEl, nextEl,
@@ -609,23 +699,10 @@ async function buildPage(id) {
     h('label', { class: 'field' }, 'Opponent (settles faction-only choices)',
       factionSelect(settings.opponent, v => { settings.opponent = v; setupAlarm(); }, { allowAny: true, anyLabel: 'Unknown' })),
     h('div', { class: 'row' },
-      h('label', { class: 'field' }, 'Language', h('select', { onchange: e => {
-        settings.language = e.target.value;
-        settings.voiceName = prefs().voices?.[settings.language] ?? '';
-        savePrefs({ language: e.target.value });
-        fillVoices();
-        setupAlarm();
-      } },
-        h('option', { value: 'en-US', selected: settings.language === 'en-US' }, 'English'),
-        h('option', { value: 'pt-BR', selected: settings.language === 'pt-BR' }, 'Português'))),
+      h('label', { class: 'field' }, 'Language', languageSelect),
       h('label', { class: 'field' }, 'Warn ahead', h('select', { onchange: e => { settings.lead = Number(e.target.value); savePrefs({ lead: settings.lead }); setupAlarm(); } },
         [5, 10, 15].map(s => h('option', { value: s, selected: s === settings.lead }, `${s} s`)))),
-      h('button', { class: 'btn', onclick: () => {
-        const test = new BuildAlarm({ steps: [], signals: catalog.signals, language: settings.language, voiceName: settings.voiceName, leadSeconds: settings.lead });
-        test.say(settings.language.startsWith('pt')
-          ? 'Em 10 segundos: 2 Infantry Section. Se vir veículos leves, equipar Infantry Section com Boys Anti-tank Rifle. Senão, guarde a munição.'
-          : 'In 10 seconds: 2 Infantry Section. If you see light vehicles, Boys Anti-tank Rifle on Infantry Section. Otherwise, save the munitions.');
-      } }, 'Test voice')),
+      h('button', { class: 'btn', title: 'A sample warning and the two beeps (volume: 🔊 in the header)', onclick: () => playSample(settings) }, 'Test voice')),
     h('label', { class: 'field' }, 'Voice', voiceSelect), voiceHint,
     h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: settings.follow, onchange: e => {
       settings.follow = e.target.checked;
@@ -1437,6 +1514,7 @@ async function route() {
   // Leaving the editor by a link keeps its draft (Cancel and Save already dropped it).
   activeEditor?.persist();
   activeEditor = null;
+  onVoicePrefs = null;
   alarm?.stop();
   alarm = null;
   const [path, query] = location.hash.replace(/^#/, '').split('?');

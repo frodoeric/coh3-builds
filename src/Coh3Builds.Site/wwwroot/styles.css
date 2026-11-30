@@ -52,6 +52,18 @@ label.field > * { color: var(--text); font-size: 15px; }
 .search-field { flex: 1 1 240px; }
 input.search { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; width: 100%; }
 .tag.map { border-style: dashed; }
+
+/* The header's voice check: a small panel under its button. */
+.voice-check { position: relative; }
+.voice-btn { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 5px 10px; cursor: pointer; white-space: nowrap; }
+.voice-btn:hover, .voice-btn[aria-expanded="true"] { background: var(--surface-2); }
+.voice-panel { position: absolute; right: 0; top: calc(100% + 8px); width: min(320px, calc(100vw - 24px)); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgb(0 0 0 / 18%); padding: 12px; display: flex;
+  flex-direction: column; gap: 10px; z-index: 5; }
+.voice-panel-head { display: flex; align-items: center; justify-content: space-between; }
+.voice-panel input[type=range] { width: 100%; accent-color: var(--accent); }
+.volume-value { font-variant-numeric: tabular-nums; }
+@media (max-width: 560px) { .voice-btn .label { display: none; } .top nav { gap: 10px; } }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; text-decoration: none; color: var(--text); display: flex; flex-direction: column; gap: 6px; }
 .card:hover { border-color: var(--accent); }
