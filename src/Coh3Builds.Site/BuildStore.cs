@@ -61,6 +61,10 @@ public interface IBuildStore
     /// deleted with every other token of that kind for the account, and returned. An expired one is deleted; one of another
     /// kind is left alone. Null in every case but the first.</summary>
     AccountToken? ConsumeToken(string tokenHash, string kind, DateTimeOffset now);
+    /// <summary>A live token of <paramref name="kind"/>, read without using it (to check a form before the link is spent).</summary>
+    AccountToken? FindToken(string tokenHash, string kind, DateTimeOffset now);
+    /// <summary>Ends every session of the account (after a password reset): it is logged out everywhere.</summary>
+    void DeleteSessions(string accountId);
     /// <summary>Changes the nickname and profile id; the account's builds show the new nickname.</summary>
     void UpdateProfile(string accountId, string nickname, long? profileId);
     void SetPassword(string accountId, string passwordHash);
@@ -409,6 +413,21 @@ public sealed class BuildStore : IBuildStore
         command.CommandText = "DELETE FROM sessions WHERE token_hash = $hash";
         command.Parameters.AddWithValue("$hash", tokenHash);
         command.ExecuteNonQuery();
+    }
+
+    public void DeleteSessions(string accountId)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM sessions WHERE account_id = $account";
+        command.Parameters.AddWithValue("$account", accountId);
+        command.ExecuteNonQuery();
+    }
+
+    public AccountToken? FindToken(string tokenHash, string kind, DateTimeOffset now)
+    {
+        using var connection = Open();
+        return ReadToken(connection, null, tokenHash) is { } token && token.Kind == kind && token.ExpiresAt > now ? token : null;
     }
 
     public IReadOnlyList<Build> BuildsBy(string accountId)

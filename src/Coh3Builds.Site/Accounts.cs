@@ -33,6 +33,7 @@ public sealed record ClaimItem(string? Id, string? Token);
 public sealed record ClaimInput(IReadOnlyList<ClaimItem>? Builds);
 public sealed record EmailInput(string? Email, string? Password);
 public sealed record TokenInput(string? Token);
+public sealed record ResetInput(string? Token, string? Password);
 
 public static partial class AccountValidator
 {

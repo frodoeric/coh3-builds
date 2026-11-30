@@ -629,6 +629,55 @@ public abstract class BuildStoreContract
         Assert.Null(store.ConsumeToken(old, AccountTokens.Reset, Now));
         Assert.NotNull(store.ConsumeToken(fresh, AccountTokens.Reset, Now.AddHours(2)));
     }
+
+    [SkippableFact]
+    public void A_reset_link_is_checked_without_spending_it_and_works_once_within_its_hour()
+    {
+        var store = NewStore();
+        var account = store.CreateAccount("resetter", "hash", "Resetter", null, Now, "resetter@example.com")!;
+        var subject = AccountTokens.EmailSubject("resetter@example.com");
+        var link = NewTokenHash();
+        store.CreateToken(link, new AccountToken(account.Id, AccountTokens.Reset, subject, Now + AccountTokens.ResetLifetime), Now);
+        var confirmation = NewTokenHash();
+        store.CreateToken(confirmation, new AccountToken(account.Id, AccountTokens.Verify, subject, Now + AccountTokens.VerifyLifetime), Now);
+
+        // Wrong kind either way: a confirmation link resets nothing, and a reset link confirms nothing.
+        Assert.Null(store.FindToken(confirmation, AccountTokens.Reset, Now));
+        Assert.Null(store.ConsumeToken(confirmation, AccountTokens.Reset, Now));
+        Assert.Null(store.FindToken(link, AccountTokens.Verify, Now));
+        // Expired after its hour (for reading and using alike), but still there before it.
+        Assert.Null(store.FindToken(link, AccountTokens.Reset, Now.AddHours(1)));
+        Assert.Equal((account.Id, subject), (store.FindToken(link, AccountTokens.Reset, Now)!.AccountId, store.FindToken(link, AccountTokens.Reset, Now)!.Subject));
+        Assert.NotNull(store.FindToken(link, AccountTokens.Reset, Now.AddMinutes(59))); // reading twice spends nothing
+        Assert.NotNull(store.ConsumeToken(link, AccountTokens.Reset, Now.AddMinutes(59)));
+        // Used: gone for reading and using; the confirmation link of the same account is untouched.
+        Assert.Null(store.FindToken(link, AccountTokens.Reset, Now));
+        Assert.Null(store.ConsumeToken(link, AccountTokens.Reset, Now));
+        Assert.NotNull(store.FindToken(confirmation, AccountTokens.Verify, Now));
+    }
+
+    [SkippableFact]
+    public void Ending_an_accounts_sessions_logs_it_out_everywhere_and_no_one_else()
+    {
+        var store = NewStore();
+        var account = store.CreateAccount("everywhere", "hash", "Everywhere", null, Now)!;
+        var other = store.CreateAccount("bystander", "hash", "Bystander", null, Now)!;
+        var phone = StoreKeys.Hash("session-phone");
+        var desktop = StoreKeys.Hash("session-desktop");
+        var others = StoreKeys.Hash("session-other");
+        store.CreateSession(phone, account.Id, Now.AddDays(30));
+        store.CreateSession(desktop, account.Id, Now.AddDays(30));
+        store.CreateSession(others, other.Id, Now.AddDays(30));
+
+        store.SetPassword(account.Id, "new-hash");
+        store.DeleteSessions(account.Id);
+
+        Assert.Null(store.SessionAccount(phone, Now));
+        Assert.Null(store.SessionAccount(desktop, Now));
+        Assert.Equal(other.Id, store.SessionAccount(others, Now));
+        Assert.Equal("new-hash", store.FindAccount("everywhere")!.Value.PasswordHash);
+        store.DeleteSessions("missing"); // nothing to end: no error
+    }
 }
 
 public sealed class AccountEmailTests
