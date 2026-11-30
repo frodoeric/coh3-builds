@@ -4,7 +4,7 @@ namespace Coh3Builds.Site;
 
 /// <summary>
 /// Turns the hand-written builds in alarm-builds/*.json (the same files the local alarm plays:
-/// <c>{title, myFaction, mode?, patch?, source?, battlegroup?, vsFaction?, notes?, steps:[{at:"m:ss", unitName, unitNamePt?, quantity, kind, squad, options}],
+/// <c>{title, myFaction, mode?, patch?, source?, map?, battlegroup?, vsFaction?, notes?, steps:[{at:"m:ss", unitName, unitNamePt?, quantity, kind, squad, options}],
 /// loop?: {from:"m:ss", every:"m:ss"}}</c>)
 /// into base builds of the site.
 /// </summary>
@@ -37,7 +37,8 @@ public static class BaseBuilds
                 : null,
             (string?)file["mode"],
             (string?)file["patch"],
-            (string?)file["source"]);
+            (string?)file["source"],
+            (string?)file["map"]);
     }
 
     /// <summary>Loads every base build that passes the same checks as a visitor's; the others are logged and skipped.</summary>

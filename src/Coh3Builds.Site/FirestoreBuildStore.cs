@@ -486,6 +486,7 @@ public sealed partial class FirestoreBuildStore : IBuildStore
         Optional("mode", input.Mode);
         Optional("patch", input.Patch);
         Optional("source", input.Source);
+        Optional("map", input.Map);
         return fields;
     }
 
@@ -522,5 +523,6 @@ public sealed partial class FirestoreBuildStore : IBuildStore
         Mode: Str(doc, "mode"),
         Patch: Str(doc, "patch"),
         Source: Str(doc, "source"),
+        Map: Str(doc, "map"),
         Uses: (int)Num(doc, "uses"));
 }

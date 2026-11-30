@@ -31,9 +31,10 @@ public sealed record BuildLoop(int From, int Every);
 /// <param name="Patch">The game patch it was made for ("3.0.4"); null = not said.</param>
 /// <param name="Source">Where the build comes from ("Imported from a replay", "Top 1v1 replays (1800+)"...); null = the
 /// author's own build, shown as "by &lt;nickname&gt;".</param>
+/// <param name="Map">The map it is made for, as the game names its scenario ("ancona_railyard_2p"); null = any map.</param>
 public sealed record BuildInput(
     string Title, string Author, string Faction, string? Battlegroup, string? VsFaction, string? Notes, IReadOnlyList<BuildStep> Steps,
-    BuildLoop? Loop = null, string? Mode = null, string? Patch = null, string? Source = null);
+    BuildLoop? Loop = null, string? Mode = null, string? Patch = null, string? Source = null, string? Map = null);
 
 /// <summary>A saved build. <paramref name="IsBase"/>: shipped with the site (alarm-builds/), not written by a visitor.</summary>
 /// <param name="OwnerUsername">The account that published it (its profile is #/u/&lt;username&gt;); null for base builds and
@@ -43,7 +44,7 @@ public sealed record Build(
     string Id, string Title, string Author, string Faction, string? Battlegroup, string? VsFaction, string? Notes,
     IReadOnlyList<BuildStep> Steps, bool IsBase, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, int Likes = 0, BuildLoop? Loop = null,
     string? OwnerUsername = null, [property: System.Text.Json.Serialization.JsonIgnore] string? OwnerId = null,
-    string? Mode = null, string? Patch = null, string? Source = null, int Uses = 0);
+    string? Mode = null, string? Patch = null, string? Source = null, int Uses = 0, string? Map = null);
 
 /// <summary>
 /// Checks a build before it is saved: sizes, factions, and that every unit, building and upgrade
@@ -64,6 +65,13 @@ public static partial class BuildValidator
     public static readonly IReadOnlyList<string> Modes = ["1v1", "2v2", "3v3", "4v4"];
     public const int MaxPatchLength = 12;
     public const int MaxSourceLength = 80;
+    public const int MaxMapLength = 60;
+
+    /// <summary>A map as the game names its scenario: lowercase letters, digits and underscores ("ancona_railyard_2p").</summary>
+    public static bool ValidMap(string? map) => map is { Length: > 0 and <= MaxMapLength } && MapPattern().IsMatch(map);
+
+    [System.Text.RegularExpressions.GeneratedRegex("^[a-z0-9_]+$")]
+    private static partial System.Text.RegularExpressions.Regex MapPattern();
 
     /// <summary>A game patch as the site writes it: "3.0" or "3.0.4".</summary>
     public static bool ValidPatch(string? patch) => patch is { Length: <= MaxPatchLength } && PatchPattern().IsMatch(patch);
@@ -84,6 +92,7 @@ public static partial class BuildValidator
             Mode = Optional(input.Mode)?.ToLowerInvariant(),
             Patch = Optional(input.Patch),
             Source = Optional(input.Source),
+            Map = Optional(input.Map)?.ToLowerInvariant(),
             Notes = Optional(input.Notes, keepNewLines: true),
             // Free text is said aloud and shown as text: control characters out, spaces trimmed.
             Steps = (input.Steps ?? []).OrderBy(s => s.At).Select(s => s with
@@ -110,6 +119,8 @@ public static partial class BuildValidator
             errors.Add("The patch is written like 3.0.4 (or left empty).");
         if (clean.Source is { Length: > MaxSourceLength })
             errors.Add($"The source can have at most {MaxSourceLength} characters.");
+        if (clean.Map is not null && !ValidMap(clean.Map))
+            errors.Add($"The map is the game's scenario name, like ancona_railyard_2p (letters, digits and _, at most {MaxMapLength}).");
         if (clean.Steps.Count is < 1 or > MaxSteps)
             errors.Add($"A build has 1 to {MaxSteps} steps.");
         if (errors.Count > 0)

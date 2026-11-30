@@ -43,7 +43,15 @@ select, input[type=text], input[type=number], textarea { background: var(--surfa
 label.field { display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--muted); }
 label.field > * { color: var(--text); font-size: 15px; }
 
-.filters { display: flex; gap: 18px; flex-wrap: wrap; align-items: flex-end; margin: 12px 0 18px; }
+.filters { display: flex; flex-direction: column; gap: 12px; margin: 12px 0 18px; }
+.filter-main, .filter-rest { display: flex; gap: 18px; flex-wrap: wrap; align-items: flex-end; }
+.filter-main { padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+/* The mode is the filter that matters most: bigger chips. */
+.filters .mode-filter { font-weight: 650; }
+.filters .mode-filter .chip { font-size: 16px; padding: 6px 16px; }
+.search-field { flex: 1 1 240px; }
+input.search { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; width: 100%; }
+.tag.map { border-style: dashed; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; text-decoration: none; color: var(--text); display: flex; flex-direction: column; gap: 6px; }
 .card:hover { border-color: var(--accent); }
@@ -192,4 +200,4 @@ h2 + .incomplete { margin: -4px 0 8px; }
 .unknown-mark { color: var(--danger); font-weight: 700; cursor: help; }
 .tag.outdated { background: var(--warn-bg); color: var(--text); border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); cursor: help; }
 h1 + .tags { margin: 4px 0 6px; }
-.filters .mode-filter .chip { font-weight: 650; }
+
