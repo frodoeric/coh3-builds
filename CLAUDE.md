@@ -144,6 +144,7 @@ de cada script na página para o navegador nunca usar uma cópia velha.
 - **Patch do jogo por build**: campo opcional `patch` ("3.0.4"; `^\d+\.\d+(\.\d+)?$`, até 12 caracteres,
   `BuildValidator.ValidPatch`), coluna `patch` (SQLite) e campo `patch` (Firestore). O patch atual vem de
   `Site:CurrentPatch` (`appsettings.json`) e a página o lê uma vez em `GET /api/site` → `{ "currentPatch": "3.0.4" }`.
+  **Aviso de desatualizado** compara com `Site:BalancePatch` (o último patch que mudou balanceamento, hoje 3.0.3), não com o atual: o 3.0.4 foi hotfix sem balanceamento e marcava todos os builds oficiais. Atualize os dois a cada patch (`BalancePatch` só quando houver mudança de balanceamento).
   Chip com o patch; mais velho que o atual (comparado número a número, `comparePatch`) vira "3.0.2 · possibly outdated"
   com tooltip. Editor: campo de texto, padrão = patch atual num build novo (cópia e edição mantêm o do build). Importado de
   replay = patch atual. Builds de base: `"patch"` no JSON, tirado das notas (o mais novo citado). **A cada patch do jogo,
