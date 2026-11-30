@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json.Nodes;
 using Coh3Builds.Site;
 using Coh3Builds.GameData.Preprocessing;
@@ -548,6 +549,150 @@ public abstract class BuildStoreContract
         Assert.Equal(1, store.CountCreated("10.0.0.2", Now.AddDays(-1)).FromNetworkSince);
         Assert.Equal(0, store.CountCreated("10.0.0.3", Now.AddDays(-1)).FromNetworkSince);
     }
+
+    [SkippableFact]
+    public void Emails_are_unique_in_any_case_and_a_change_frees_the_old_one_unconfirmed()
+    {
+        var store = NewStore();
+        var first = store.CreateAccount("first", "hash", "First", null, Now, "player@example.com")!;
+        var old = store.CreateAccount("oldtimer", "hash", "Old", null, Now)!; // made before emails: none
+
+        Assert.Equal(("player@example.com", false), (first.Email, first.EmailVerified));
+        Assert.Null(store.CreateAccount("second", "hash", "Second", null, Now, "PLAYER@example.com"));
+        Assert.Null(store.FindAccount("second")); // nothing half made: the username is still free
+        Assert.NotNull(store.CreateAccount("second", "hash", "Second", null, Now)); // accounts without email do not clash
+        Assert.Null(store.GetAccount(old.Id)!.Email);
+        Assert.Equal(first.Id, store.FindAccountByEmail("Player@Example.com")!.Id);
+        Assert.Null(store.FindAccountByEmail("nobody@example.com"));
+
+        Assert.True(store.MarkEmailVerified(first.Id, "player@example.com"));
+        Assert.False(store.MarkEmailVerified(old.Id, "player@example.com"));
+        Assert.True(store.FindAccount("first")!.Value.Account.EmailVerified);
+        Assert.Equal(EmailChange.Unchanged, store.SetEmail(first.Id, "PLAYER@example.com"));
+        Assert.True(store.GetAccount(first.Id)!.EmailVerified);
+        Assert.Equal(EmailChange.Taken, store.SetEmail(old.Id, "player@example.com"));
+        Assert.Null(store.GetAccount(old.Id)!.Email);
+
+        Assert.Equal(EmailChange.Changed, store.SetEmail(first.Id, "New@example.com"));
+        Assert.Equal(("new@example.com", false), (store.GetAccount(first.Id)!.Email, store.GetAccount(first.Id)!.EmailVerified));
+        Assert.False(store.MarkEmailVerified(first.Id, "player@example.com")); // the old address confirms nothing now
+        Assert.Equal(EmailChange.Changed, store.SetEmail(old.Id, "player@example.com")); // it was freed
+        Assert.Equal(old.Id, store.FindAccountByEmail("player@example.com")!.Id);
+        Assert.Equal(first.Id, store.FindAccountByEmail("new@example.com")!.Id);
+        Assert.Null(store.CreateAccount("third", "hash", "Third", null, Now, "new@example.com"));
+    }
+
+    protected static string NewTokenHash() => StoreKeys.Hash(StoreKeys.NewToken());
+
+    [SkippableFact]
+    public void One_time_links_work_once_until_they_expire_and_only_for_their_kind()
+    {
+        var store = NewStore();
+        var account = store.CreateAccount("linker", "hash", "Linker", null, Now, "linker@example.com")!;
+        var other = store.CreateAccount("someone", "hash", "Someone", null, Now)!;
+        string Issue(string kind, TimeSpan life, string? subject = null, string? accountId = null)
+        {
+            var hash = NewTokenHash();
+            store.CreateToken(hash, new AccountToken(accountId ?? account.Id, kind, subject, Now + life), Now);
+            return hash;
+        }
+        var first = Issue(AccountTokens.Verify, AccountTokens.VerifyLifetime, "subject-1");
+        var second = Issue(AccountTokens.Verify, AccountTokens.VerifyLifetime);
+        var reset = Issue(AccountTokens.Reset, AccountTokens.ResetLifetime);
+        var othersLink = Issue(AccountTokens.Verify, AccountTokens.VerifyLifetime, accountId: other.Id);
+
+        Assert.Null(store.ConsumeToken(first, AccountTokens.Reset, Now)); // the wrong kind does not use it up
+        var used = store.ConsumeToken(first, AccountTokens.Verify, Now)!;
+        Assert.Equal((account.Id, "verify", "subject-1", Now.AddHours(48)), (used.AccountId, used.Kind, used.Subject, used.ExpiresAt));
+        Assert.Null(store.ConsumeToken(first, AccountTokens.Verify, Now)); // once
+        Assert.Null(store.ConsumeToken(second, AccountTokens.Verify, Now)); // using one voids the account's others of that kind,
+        Assert.NotNull(store.ConsumeToken(othersLink, AccountTokens.Verify, Now)); // not another account's
+        Assert.NotNull(store.ConsumeToken(reset, AccountTokens.Reset, Now)); // nor another kind
+
+        var late = Issue(AccountTokens.Reset, AccountTokens.ResetLifetime);
+        Assert.Null(store.ConsumeToken(late, AccountTokens.Reset, Now.AddHours(1))); // expired at its time
+        Assert.Null(store.ConsumeToken(late, AccountTokens.Reset, Now)); // and deleted then
+        Assert.Null(store.ConsumeToken(NewTokenHash(), AccountTokens.Verify, Now));
+    }
+
+    [SkippableFact]
+    public void Expired_links_are_dropped_when_the_account_gets_a_new_one()
+    {
+        var store = NewStore();
+        var account = store.CreateAccount("cleaner", "hash", "Cleaner", null, Now)!;
+        var old = NewTokenHash();
+        store.CreateToken(old, new AccountToken(account.Id, AccountTokens.Reset, null, Now.AddHours(1)), Now);
+        var fresh = NewTokenHash();
+        store.CreateToken(fresh, new AccountToken(account.Id, AccountTokens.Reset, null, Now.AddHours(3)), Now.AddHours(2));
+
+        // Even read back at a time when the old one would still work, it is gone.
+        Assert.Null(store.ConsumeToken(old, AccountTokens.Reset, Now));
+        Assert.NotNull(store.ConsumeToken(fresh, AccountTokens.Reset, Now.AddHours(2)));
+    }
+}
+
+public sealed class AccountEmailTests
+{
+    [Fact]
+    public void Links_come_from_the_configured_public_address()
+    {
+        Assert.Equal("https://coh3builds.com/#/verify?token=abc-_1", AccountEmails.FromConfig(null).Link("verify", "abc-_1"));
+        Assert.Equal("https://coh3builds.com", AccountEmails.FromConfig("javascript:alert(1)").PublicUrl);
+        var local = AccountEmails.FromConfig("http://127.0.0.1:5180/");
+        var message = local.Verify("player@example.com", "tok");
+        Assert.Equal(("player@example.com", "verify", "http://127.0.0.1:5180/#/verify?token=tok"), (message.To, message.Kind, message.Link));
+        Assert.Contains(message.Link!, message.Text);
+        Assert.Contains("href=\"http://127.0.0.1:5180/#/verify?token=tok\"", message.Html);
+        Assert.Contains("http://127.0.0.1:5180/#/reset?token=tok", local.Reset("player@example.com", "tok").Text);
+    }
+
+    [Theory]
+    [InlineData(true, new[] { "http://127.0.0.1:5180" })]
+    [InlineData(true, new[] { "http://localhost:5000", "http://[::1]:5000" })]
+    [InlineData(false, new[] { "http://127.0.0.1:5180", "http://0.0.0.0:8080" })]
+    [InlineData(false, new[] { "http://+:8080" })]
+    [InlineData(false, new[] { "http://*:8080" })]
+    [InlineData(false, new string[0])]
+    public void Links_are_logged_only_on_a_loopback_server(bool expected, string[] addresses) =>
+        Assert.Equal(expected, LogEmailSender.OnlyLoopback(addresses));
+
+    private sealed class Capture : HttpMessageHandler
+    {
+        public HttpRequestMessage? Request;
+        public string? Body;
+        public HttpStatusCode Status = HttpStatusCode.OK;
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Request = request;
+            Body = await request.Content!.ReadAsStringAsync(cancellationToken);
+            return new HttpResponseMessage(Status);
+        }
+    }
+
+    private sealed class Factory(HttpMessageHandler handler) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
+    }
+
+    [Fact]
+    public async Task Resend_gets_the_message_with_the_key_as_a_bearer_token()
+    {
+        var capture = new Capture();
+        var sender = new ResendEmailSender(new Factory(capture), "re_test_key", "coh3builds <no-reply@coh3builds.com>",
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<ResendEmailSender>.Instance);
+        var message = AccountEmails.FromConfig(null).Verify("player@example.com", "tok");
+
+        Assert.True(await sender.SendAsync(message, CancellationToken.None));
+        Assert.Equal(("POST", "https://api.resend.com/emails", "Bearer re_test_key"),
+            (capture.Request!.Method.Method, capture.Request.RequestUri!.ToString(), capture.Request.Headers.Authorization!.ToString()));
+        var body = JsonNode.Parse(capture.Body!)!;
+        Assert.Equal("coh3builds <no-reply@coh3builds.com>", (string?)body["from"]);
+        Assert.Equal("player@example.com", (string?)body["to"]![0]);
+        Assert.Equal((message.Subject, message.Text, message.Html), ((string?)body["subject"], (string?)body["text"], (string?)body["html"]));
+
+        capture.Status = HttpStatusCode.Forbidden;
+        Assert.False(await sender.SendAsync(message, CancellationToken.None));
+    }
 }
 
 public sealed class AssetVersionsTests
@@ -674,15 +819,49 @@ public sealed class AccountTests
     public void Usernames_are_short_safe_names(string username, bool valid) => Assert.Equal(valid, AccountValidator.ValidUsername(username));
 
     [Fact]
-    public void Registration_checks_password_nickname_and_profile_id()
+    public void Registration_checks_email_password_nickname_and_profile_id()
     {
-        Assert.Empty(AccountValidator.CheckRegistration(new RegisterInput("frodoeric", "a good password", " frodoeric ", 1373102), out var nickname));
-        Assert.Equal("frodoeric", nickname);
-        Assert.NotEmpty(AccountValidator.CheckRegistration(new RegisterInput("frodoeric", "short", "x", null), out _));
-        Assert.NotEmpty(AccountValidator.CheckRegistration(new RegisterInput("frodoeric", "FRODOERIC", "x", null), out _));
-        Assert.NotEmpty(AccountValidator.CheckRegistration(new RegisterInput("frodoeric", "a good password", "\u0007", null), out _));
-        Assert.NotEmpty(AccountValidator.CheckRegistration(new RegisterInput("frodoeric", "a good password", "x", -5), out _));
-        Assert.NotEmpty(AccountValidator.CheckRegistration(new RegisterInput("frodoeric", "a good password", new string('n', 33), null), out _));
+        const string Email = "player@example.com";
+        Assert.Empty(AccountValidator.CheckRegistration(new RegisterInput("frodoeric", "a good password", " frodoeric ", 1373102, " Player@Example.com "),
+            out var nickname, out var email));
+        Assert.Equal(("frodoeric", "player@example.com"), (nickname, email));
+        Assert.Single(AccountValidator.CheckRegistration(new RegisterInput("frodoeric", "a good password", "x", null), out _)); // no email
+        Assert.Single(AccountValidator.CheckRegistration(new RegisterInput("frodoeric", "a good password", "x", null, "not an email"), out _));
+        Assert.Single(AccountValidator.CheckRegistration(new RegisterInput("frodoeric", "short", "x", null, Email), out _));
+        Assert.Single(AccountValidator.CheckRegistration(new RegisterInput("frodoeric", "FRODOERIC", "x", null, Email), out _));
+        Assert.Single(AccountValidator.CheckRegistration(new RegisterInput("frodoeric", "a good password", "\u0007", null, Email), out _));
+        Assert.Single(AccountValidator.CheckRegistration(new RegisterInput("frodoeric", "a good password", "x", -5, Email), out _));
+        Assert.Single(AccountValidator.CheckRegistration(new RegisterInput("frodoeric", "a good password", new string('n', 33), null, Email), out _));
+    }
+
+    [Theory]
+    [InlineData(" Player@Example.COM ", "player@example.com")]
+    [InlineData("a.b+tag@sub.example.co.uk", "a.b+tag@sub.example.co.uk")]
+    [InlineData("o'neil_1@mail-host.io", "o'neil_1@mail-host.io")]
+    [InlineData("", null)]
+    [InlineData("no-at-sign", null)]
+    [InlineData("two@@example.com", null)]
+    [InlineData("space in@example.com", null)]
+    [InlineData("slash/x@example.com", null)] // the email is a Firestore document id
+    [InlineData("x@localhost", null)]
+    [InlineData("x@-bad.com", null)]
+    [InlineData(".x@example.com", null)]
+    [InlineData("x.@example.com", null)]
+    [InlineData("x..y@example.com", null)]
+    [InlineData("x@example..com", null)]
+    [InlineData("\"quoted\"@example.com", null)]
+    [InlineData("josé@example.com", null)]
+    public void Emails_are_trimmed_lowercased_and_sanely_checked(string input, string? expected) =>
+        Assert.Equal(expected, AccountValidator.NormalizeEmail(input));
+
+    [Fact]
+    public void Emails_have_at_most_254_characters()
+    {
+        static string Email(int lastLabel) => $"{new string('a', 64)}@{new string('b', 63)}.{new string('c', 63)}.{new string('d', lastLabel)}.com";
+        Assert.Equal(254, Email(57).Length);
+        Assert.NotNull(AccountValidator.NormalizeEmail(Email(57)));
+        Assert.Null(AccountValidator.NormalizeEmail(Email(58)));
+        Assert.Null(AccountValidator.NormalizeEmail(new string('a', 65) + "@example.com")); // local part over 64
     }
 
     [Fact]
@@ -829,6 +1008,28 @@ public sealed class BuildStoreTests : BuildStoreContract, IDisposable
         using var count = connection.CreateCommand();
         count.CommandText = "SELECT (SELECT COUNT(*) FROM likes) + (SELECT COUNT(*) FROM uses_seen)";
         Assert.Equal(0L, count.ExecuteScalar());
+    }
+
+    [Fact]
+    public void Accounts_from_before_emails_get_the_columns_and_stay_usable()
+    {
+        using (var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_path};Pooling=False"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                CREATE TABLE accounts (id TEXT PRIMARY KEY, username TEXT NOT NULL UNIQUE COLLATE NOCASE, password_hash TEXT NOT NULL,
+                    nickname TEXT NOT NULL, profile_id INTEGER NULL, created_at TEXT NOT NULL);
+                INSERT INTO accounts VALUES ('acc1', 'veteran', 'hash', 'Veteran', NULL, '2026-11-01T00:00:00.0000000+00:00');
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        var store = NewStore();
+
+        Assert.Equal(("veteran", null, false), (store.GetAccount("acc1")!.Username, store.GetAccount("acc1")!.Email, store.GetAccount("acc1")!.EmailVerified));
+        Assert.Equal(EmailChange.Changed, store.SetEmail("acc1", "veteran@example.com"));
+        Assert.Null(store.CreateAccount("newcomer", "hash", "New", null, Now, "VETERAN@example.com"));
     }
 
     [Fact]

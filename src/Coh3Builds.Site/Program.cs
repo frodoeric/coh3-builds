@@ -56,6 +56,21 @@ if (builder.Configuration.GetValue("Site:BehindProxy", false))
     });
 }
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull);
+// Account emails (confirmation, password reset): through Resend when Email:ResendApiKey is set, else only logged. Links
+// point to Site:PublicUrl, never to the request's Host header.
+builder.Services.AddSingleton(AccountEmails.FromConfig(builder.Configuration["Site:PublicUrl"]));
+if (builder.Configuration["Email:ResendApiKey"]?.Trim() is { Length: > 0 } resendKey)
+{
+    var from = builder.Configuration["Email:From"] is { Length: > 0 } configuredFrom ? configuredFrom : "coh3builds <no-reply@coh3builds.com>";
+    builder.Services.AddHttpClient(ResendEmailSender.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(10));
+    builder.Services.AddSingleton<IEmailSender>(sp => new ResendEmailSender(sp.GetRequiredService<IHttpClientFactory>(), resendKey, from,
+        sp.GetRequiredService<ILogger<ResendEmailSender>>()));
+}
+else
+{
+    builder.Services.AddSingleton<IEmailSender>(sp => new LogEmailSender(sp.GetRequiredService<ILogger<LogEmailSender>>(),
+        sp.GetRequiredService<IHostEnvironment>(), sp.GetService<Microsoft.AspNetCore.Hosting.Server.IServer>()));
+}
 // Nothing the site takes is big: the largest build (60 steps, each a choice of 6 options with two texts) is ~150 KB
 // of JSON. Kestrel's default of 30 MB would let one request make the server read and parse that much.
 builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 256 * 1024);
@@ -234,18 +249,86 @@ app.MapDelete("/api/builds/{id}", (string id, HttpContext context) =>
 
 app.MapGet("/api/account/me", (HttpContext context) => Results.Ok(new { account = Me(context) is { } me ? AccountView(me) : null }));
 
-app.MapPost("/api/account/register", (RegisterInput input, HttpContext context) =>
+var emailSender = app.Services.GetRequiredService<IEmailSender>();
+var accountEmails = app.Services.GetRequiredService<AccountEmails>();
+// Confirmation emails (a change of email and "Resend"): 3 an hour per network and per account.
+var verifyMail = new MailLimiter();
+
+// A confirmation link for the account's (new) email, tied to that email: it works for 48 hours, once.
+async Task<bool> SendVerification(string accountId, string email, CancellationToken cancellationToken)
 {
-    var errors = AccountValidator.CheckRegistration(input, out var nickname);
+    var token = AccountTokens.Issue(store, accountId, AccountTokens.Verify, AccountTokens.EmailSubject(email), DateTimeOffset.UtcNow);
+    return await emailSender.SendAsync(accountEmails.Verify(email, token), cancellationToken);
+}
+
+IResult? MailLimited(MailLimiter limiter, HttpContext context, string accountId) =>
+    limiter.TryNetwork(Networks.Of(context.Connection.RemoteIpAddress)) && limiter.TryAccount(accountId)
+        ? null
+        : Results.Json(new { errors = new[] { "A few emails were sent already. Wait an hour and try again." } }, statusCode: StatusCodes.Status429TooManyRequests);
+
+// The email is required for new accounts (it confirms the account and recovers the password); a confirmation link goes to it.
+app.MapPost("/api/account/register", async (RegisterInput input, HttpContext context, CancellationToken cancellationToken) =>
+{
+    var errors = AccountValidator.CheckRegistration(input, out var nickname, out var email);
     if (errors.Count > 0)
         return Results.BadRequest(new { errors });
     var now = DateTimeOffset.UtcNow;
-    if (store.CreateAccount(input.Username!, Passwords.Hash(input.Password!), nickname, input.ProfileId, now) is not { } account)
-        return Results.Json(new { errors = new[] { "This username is taken. Pick another." } }, statusCode: StatusCodes.Status409Conflict);
+    if (store.CreateAccount(input.Username!, Passwords.Hash(input.Password!), nickname, input.ProfileId, now, email) is not { } account)
+        return Results.Json(new { errors = new[] { store.FindAccount(input.Username!) is not null
+            ? "This username is taken. Pick another."
+            : "This email is already used by another account. Log in instead." } },
+            statusCode: StatusCodes.Status409Conflict);
     Sessions.Start(context, store, account.Id, now);
     app.Logger.LogInformation("Account created."); // never which
-    return Results.Ok(new { account = AccountView(account) });
+    var emailSent = await SendVerification(account.Id, email!, cancellationToken);
+    return Results.Ok(new { account = AccountView(account), emailSent });
 }).RequireRateLimiting("register");
+
+// Adds or changes the email (accounts from before emails have none). The current password is asked: the email is how
+// the password is recovered, so a borrowed session must not be able to point it elsewhere.
+app.MapPut("/api/account/email", async (EmailInput input, HttpContext context, CancellationToken cancellationToken) =>
+{
+    if (Me(context) is not { } me)
+        return NeedLogin();
+    if (store.FindAccount(me.Username) is not { } found || !Passwords.Verify(found.PasswordHash, input.Password ?? ""))
+        return Results.Json(new { errors = new[] { "The current password is wrong." } }, statusCode: StatusCodes.Status403Forbidden);
+    var errors = AccountValidator.CheckEmail(input.Email, out var email);
+    if (errors.Count > 0)
+        return Results.BadRequest(new { errors });
+    if (email == me.Email)
+        return Results.Ok(new { account = AccountView(me), emailSent = false });
+    if (MailLimited(verifyMail, context, me.Id) is { } limited)
+        return limited;
+    if (store.SetEmail(me.Id, email!) == EmailChange.Taken)
+        return Results.Json(new { errors = new[] { "This email is already used by another account." } }, statusCode: StatusCodes.Status409Conflict);
+    var emailSent = await SendVerification(me.Id, email!, cancellationToken);
+    return Results.Ok(new { account = AccountView(store.GetAccount(me.Id)!), emailSent });
+}).RequireRateLimiting("auth");
+
+app.MapPost("/api/account/resend-verification", async (HttpContext context, CancellationToken cancellationToken) =>
+{
+    if (Me(context) is not { } me)
+        return NeedLogin();
+    if (me.Email is not { } email || me.EmailVerified)
+        return Results.BadRequest(new { errors = new[] { "There is no email waiting to be confirmed." } });
+    if (MailLimited(verifyMail, context, me.Id) is { } limited)
+        return limited;
+    return await SendVerification(me.Id, email, cancellationToken)
+        ? Results.NoContent()
+        : Results.Json(new { errors = new[] { "The email could not be sent right now. Try again later." } }, statusCode: StatusCodes.Status503ServiceUnavailable);
+}).RequireRateLimiting("writes");
+
+// The link from the confirmation email (it needs no login: it may be opened on another device). It confirms the email
+// only if the account still has the email it was sent to.
+app.MapPost("/api/account/verify", (TokenInput input) =>
+{
+    var now = DateTimeOffset.UtcNow;
+    if (AccountTokens.HashOf(input.Token) is { } hash && store.ConsumeToken(hash, AccountTokens.Verify, now) is { } token
+        && store.GetAccount(token.AccountId) is { Email: { } email } account
+        && AccountTokens.EmailSubject(email) == token.Subject && store.MarkEmailVerified(account.Id, email))
+        return Results.NoContent();
+    return Results.BadRequest(new { errors = new[] { "This link does not work: it was already used, has expired, or is for an email the account no longer has. Send a new one from your profile." } });
+}).RequireRateLimiting("auth");
 
 app.MapPost("/api/account/login", (LoginInput input, HttpContext context) =>
 {
@@ -463,10 +546,10 @@ static string DefaultReplayCli(string contentRoot)
 static IResult NeedLogin() =>
     Results.Json(new { errors = new[] { "Log in to do this." } }, statusCode: StatusCodes.Status401Unauthorized);
 
-// What the page sees of the logged-in account (never the password hash or the session).
-static object AccountView(Account a) => new { a.Username, a.Nickname, a.ProfileId, a.Coh3StatsUrl, a.CreatedAt };
+// What the page sees of the logged-in account (never the password hash or the session). Only here is the email shown.
+static object AccountView(Account a) => new { a.Username, a.Nickname, a.ProfileId, a.Coh3StatsUrl, a.CreatedAt, a.Email, a.EmailVerified };
 
-// What anyone sees on a profile.
+// What anyone sees on a profile (never the email).
 static object PublicView(Account a) => new { a.Username, a.Nickname, a.ProfileId, a.Coh3StatsUrl };
 
 static string? EditToken(HttpRequest request) =>

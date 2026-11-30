@@ -1205,6 +1205,7 @@ function profileIdFrom(text) {
 }
 
 const field = (label, input, hint) => h('label', { class: 'field' }, label, input, hint ? h('span', { class: 'hint' }, hint) : null);
+const EMAIL_HINT = 'Used only to confirm your account and reset your password. Never shown.';
 const PROFILE_HINT = 'Optional. Paste your coh3stats.com player link (coh3stats.com/players/1373102/frodoeric) or just the number.';
 
 function nextPage(params) {
@@ -1212,14 +1213,20 @@ function nextPage(params) {
   return next && next.startsWith('#/') && !next.startsWith('#/login') && !next.startsWith('#/signup') ? next : '#/me';
 }
 
-async function afterLogin(account, params) {
+async function afterLogin(account, params, extra = '') {
   me = account;
   renderNav();
   const claimed = await claimLocalBuilds();
   flash = h('div', { class: 'notice' }, `Welcome, ${me.nickname}!`,
-    claimed > 0 ? ` ${claimed} build${claimed === 1 ? '' : 's'} you published from this browser ${claimed === 1 ? 'is' : 'are'} now in your profile.` : '');
+    claimed > 0 ? ` ${claimed} build${claimed === 1 ? '' : 's'} you published from this browser ${claimed === 1 ? 'is' : 'are'} now in your profile.` : '',
+    extra ? ` ${extra}` : '');
   location.hash = nextPage(params);
 }
+
+/** What to say after an email was given: a confirmation link went to it, or could not (it can be resent from the profile). */
+const sentText = (email, sent) => sent
+  ? `We sent a link to ${email} to confirm it.`
+  : 'The confirmation email could not be sent right now: you can send it again from your profile.';
 
 function loginPage(params) {
   if (me) { location.hash = nextPage(params); return; }
@@ -1249,6 +1256,7 @@ function loginPage(params) {
 function signupPage(params) {
   if (me) { location.hash = nextPage(params); return; }
   const username = h('input', { type: 'text', autocomplete: 'username', maxlength: 24, required: true, placeholder: 'letters, digits, _ . -' });
+  const email = h('input', { type: 'email', autocomplete: 'email', maxlength: 254, required: true });
   const password = h('input', { type: 'password', autocomplete: 'new-password', maxlength: 128, required: true, placeholder: 'at least 8 characters' });
   const repeat = h('input', { type: 'password', autocomplete: 'new-password', maxlength: 128, required: true });
   const nickname = h('input', { type: 'text', maxlength: 32, required: true, placeholder: 'your name in the game' });
@@ -1269,14 +1277,15 @@ function signupPage(params) {
     submit.disabled = true;
     try {
       const result = await api('/api/account/register', { method: 'POST', body: JSON.stringify({
-        username: username.value.trim(), password: password.value, nickname: nickname.value.trim(), profileId }) });
-      await afterLogin(result.account, params);
+        username: username.value.trim(), email: email.value.trim(), password: password.value, nickname: nickname.value.trim(), profileId }) });
+      await afterLogin(result.account, params, sentText(result.account.email, result.emailSent));
     } catch (error) {
       status.textContent = error.message;
       submit.disabled = false;
     }
   } },
     field('Username (to log in)', username),
+    field('Email', email, EMAIL_HINT),
     field('Password', password),
     field('Password again', repeat),
     field('CoH3 nickname', nickname, 'Shown on your builds. You can change it later.'),
@@ -1284,7 +1293,7 @@ function signupPage(params) {
     status,
     h('div', { class: 'row' }, submit, h('span', { class: 'muted' }, 'Have an account? ',
       h('a', { href: `#/login${params.get('next') ? `?next=${encodeURIComponent(params.get('next'))}` : ''}` }, 'Log in'))),
-    h('p', { class: 'muted small' }, 'We keep only your username, a salted hash of your password, your nickname and profile number. ',
+    h('p', { class: 'muted small' }, 'We keep only your username, email, a salted hash of your password, your nickname and profile number. ',
       'Nothing checks that the CoH3 account is yours: please use your own.'));
   render(showFlash(), h('h1', {}, 'Create an account'),
     h('p', { class: 'muted' }, 'With an account you publish builds, edit them from any device and keep the builds you like in your profile.'),
@@ -1344,6 +1353,44 @@ async function mePage() {
   } }, field('Current password', current), field('New password', fresh), passwordStatus,
     h('div', { class: 'row' }, h('button', { class: 'btn', type: 'submit' }, 'Change password')));
 
+  // The email (private: only shown here): confirmed or not (with "Resend email"), and the form to add or change it.
+  const emailInput = h('input', { type: 'email', autocomplete: 'email', maxlength: 254, required: true });
+  const emailPassword = h('input', { type: 'password', autocomplete: 'current-password', maxlength: 128, required: true });
+  const emailStatus = h('p', { role: 'status' });
+  const resend = h('button', { class: 'btn small', type: 'button', onclick: async () => {
+    resend.disabled = true;
+    try {
+      await api('/api/account/resend-verification', { method: 'POST' });
+      emailStatus.className = 'muted';
+      emailStatus.textContent = `We sent a new link to ${me.email}. It works for 48 hours.`;
+    } catch (error) {
+      emailStatus.className = 'error';
+      emailStatus.textContent = error.message;
+      resend.disabled = false;
+    }
+  } }, 'Resend email');
+  const emailState = me.email
+    ? h('div', { class: 'email-state' }, h('span', {}, me.email), me.emailVerified
+      ? h('span', { class: 'ok', title: 'You can reset your password with it.' }, '✓ confirmed')
+      : [h('span', { class: 'pending' }, 'not confirmed'), resend])
+    : h('p', { class: 'muted' }, 'No email yet.');
+  const emailForm = h('form', { class: 'account-form', onsubmit: async e => {
+    e.preventDefault();
+    try {
+      const before = me.email;
+      const result = await api('/api/account/email', { method: 'PUT', body: JSON.stringify({ email: emailInput.value.trim(), password: emailPassword.value }) });
+      me = result.account;
+      flash = h('div', { class: 'notice' }, me.email === before ? 'This already is your email.' : `Email saved. ${sentText(me.email, result.emailSent)}`);
+      route();
+    } catch (error) {
+      emailStatus.className = 'error';
+      emailStatus.textContent = error.message;
+    }
+  } }, emailState, field(me.email ? 'New email' : 'Email', emailInput, EMAIL_HINT), field('Current password', emailPassword), emailStatus,
+    h('div', { class: 'row' }, h('button', { class: 'btn', type: 'submit' }, me.email ? 'Change email' : 'Add email')));
+  const noEmail = me.email ? null : h('div', { class: 'notice' }, 'Add an email so you can recover your password. ',
+    h('button', { class: 'btn small', type: 'button', onclick: () => { emailInput.scrollIntoView({ block: 'center' }); emailInput.focus(); } }, 'Add email'));
+
   const logout = h('button', { class: 'btn', onclick: async () => {
     await api('/api/account/logout', { method: 'POST' }).catch(() => {});
     me = null;
@@ -1351,7 +1398,7 @@ async function mePage() {
     location.hash = '#/';
   } }, 'Log out');
 
-  render(showFlash(), profileHeader(me),
+  render(showFlash(), noEmail, profileHeader(me),
     h('div', { class: 'row' }, h('a', { class: 'btn primary', href: '#/new' }, 'New build'),
       h('a', { class: 'btn', href: '#/import' }, 'Import from a replay'),
       h('a', { class: 'btn', href: `#/u/${encodeURIComponent(me.username)}` }, 'Public profile'), h('span', { class: 'spacer' }), logout),
@@ -1359,7 +1406,33 @@ async function mePage() {
     h('h2', {}, `Saved builds (${saved.length})`), buildGrid(saved, 'Press ☆ Save on a build to keep it here.'),
     h('div', { class: 'settings' },
       h('section', {}, h('h2', {}, 'Profile'), profileForm),
+      h('section', {}, h('h2', {}, 'Email'), emailForm),
       h('section', {}, h('h2', {}, 'Password'), passwordForm)));
+}
+
+/** The token of a link from an email (#/verify?token=…), taken out of the address bar so it stays out of the history. */
+function takeToken(params, page) {
+  const token = params.get('token') ?? '';
+  if (token) history.replaceState(null, '', `#/${page}`);
+  return token;
+}
+
+/** The link from the confirmation email: it confirms the email (no login needed: it may be opened on another device). */
+async function verifyPage(params) {
+  const token = takeToken(params, 'verify');
+  render(h('h1', {}, 'Confirming your email…'));
+  try {
+    if (!token) throw new Error('This link has no token. Open the link from the email again.');
+    await api('/api/account/verify', { method: 'POST', body: JSON.stringify({ token }) });
+    if (me) await loadMe();
+    render(h('h1', {}, 'Email confirmed'),
+      h('p', {}, 'Thanks! You can now reset your password with this email if you ever forget it.'),
+      h('div', { class: 'row' }, me ? h('a', { class: 'btn primary', href: '#/me' }, 'Your profile') : h('a', { class: 'btn primary', href: '#/login' }, 'Log in'),
+        h('a', { class: 'btn', href: '#/' }, 'Back to the builds')));
+  } catch (error) {
+    render(h('h1', {}, 'The email was not confirmed'), h('p', { class: 'error' }, error.message),
+      h('div', { class: 'row' }, h('a', { class: 'btn', href: me ? '#/me' : '#/login' }, me ? 'Your profile' : 'Log in')));
+  }
 }
 
 async function userPage(username) {
@@ -1527,6 +1600,7 @@ async function route() {
     else if (parts[0] === 'login') loginPage(params);
     else if (parts[0] === 'signup') signupPage(params);
     else if (parts[0] === 'me') await mePage();
+    else if (parts[0] === 'verify') await verifyPage(params);
     else if (parts[0] === 'import') await importPage();
     else if (parts[0] === 'u' && parts[1]) await userPage(decodeURIComponent(parts[1]));
     else if (parts[0] === 'new') await editorPage({ from: params.get('from') });

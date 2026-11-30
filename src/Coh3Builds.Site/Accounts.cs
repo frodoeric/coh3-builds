@@ -6,22 +6,33 @@ namespace Coh3Builds.Site;
 /// <summary>
 /// A player's account on the site: a login (username + password) and the CoH3 identity they show (nickname, and the
 /// Relic profile id coh3stats uses, e.g. https://coh3stats.com/players/1373102/frodoeric). The nickname and profile id
-/// are what the player says: nothing checks they own that CoH3 account.
+/// are what the player says: nothing checks they own that CoH3 account. The email (lowercase, one account per email) is
+/// private: only the owner sees it; it confirms the account and recovers the password. Accounts made before emails have none.
 /// </summary>
-public sealed record Account(string Id, string Username, string Nickname, long? ProfileId, DateTimeOffset CreatedAt)
+public sealed record Account(string Id, string Username, string Nickname, long? ProfileId, DateTimeOffset CreatedAt,
+    string? Email = null, bool EmailVerified = false)
 {
     public string? Coh3StatsUrl => ProfileId is { } id ? $"https://coh3stats.com/players/{id}/{Uri.EscapeDataString(Nickname)}" : null;
 }
 
+/// <summary>A one-time link's record (<see cref="AccountTokens"/>): whose, what for, what it is tied to (a confirmation:
+/// the hash of the email it was sent to) and until when it works.</summary>
+public sealed record AccountToken(string AccountId, string Kind, string? Subject, DateTimeOffset ExpiresAt);
+
+/// <summary>What <see cref="IBuildStore.SetEmail"/> did.</summary>
+public enum EmailChange { Changed, Unchanged, Taken }
+
 /// <summary>Who published a build (kept on the build, so a list needs no extra reads).</summary>
 public sealed record BuildOwner(string Id, string Username);
 
-public sealed record RegisterInput(string? Username, string? Password, string? Nickname, long? ProfileId);
+public sealed record RegisterInput(string? Username, string? Password, string? Nickname, long? ProfileId, string? Email = null);
 public sealed record LoginInput(string? Username, string? Password);
 public sealed record ProfileInput(string? Nickname, long? ProfileId);
 public sealed record PasswordInput(string? Current, string? New);
 public sealed record ClaimItem(string? Id, string? Token);
 public sealed record ClaimInput(IReadOnlyList<ClaimItem>? Builds);
+public sealed record EmailInput(string? Email, string? Password);
+public sealed record TokenInput(string? Token);
 
 public static partial class AccountValidator
 {
@@ -29,6 +40,7 @@ public static partial class AccountValidator
     public const int MaxPassword = 128;
     public const int MaxNickname = 32;
     public const long MaxProfileId = 99_999_999_999;
+    public const int MaxEmail = 254;
 
     // Letters, digits and _ . - (it is part of a link and a database key); starts with a letter or digit.
     [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9_.-]{2,23}$")]
@@ -36,11 +48,34 @@ public static partial class AccountValidator
 
     public static bool ValidUsername(string? username) => username is not null && UsernamePattern().IsMatch(username);
 
-    public static List<string> CheckRegistration(RegisterInput input, out string nickname)
+    // A sane check, not RFC 5322: ASCII local part without spaces, quotes or slashes (the email is also a Firestore document
+    // id), and a domain of dot-separated labels with a top-level part. Applied after trimming and lowercasing.
+    [GeneratedRegex(@"^[a-z0-9.!#$%&'*+=?^_`{|}~-]{1,64}@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$")]
+    private static partial Regex EmailPattern();
+
+    /// <summary>The email as kept (trimmed, lowercase), or null when it is not a sane address of at most <see cref="MaxEmail"/> characters.</summary>
+    public static string? NormalizeEmail(string? email)
+    {
+        var clean = (email ?? "").Trim().ToLowerInvariant();
+        return clean.Length <= MaxEmail && !clean.StartsWith('.') && !clean.Contains("..") && !clean.Contains(".@") && EmailPattern().IsMatch(clean)
+            ? clean
+            : null;
+    }
+
+    public static List<string> CheckEmail(string? email, out string? clean)
+    {
+        clean = NormalizeEmail(email);
+        return clean is null ? ["Enter a valid email address."] : [];
+    }
+
+    public static List<string> CheckRegistration(RegisterInput input, out string nickname) => CheckRegistration(input, out nickname, out _);
+
+    public static List<string> CheckRegistration(RegisterInput input, out string nickname, out string? email)
     {
         var errors = new List<string>();
         if (!ValidUsername(input.Username))
             errors.Add("The username must have 3 to 24 letters, digits, _ . or -, starting with a letter or digit.");
+        errors.AddRange(CheckEmail(input.Email, out email));
         errors.AddRange(CheckPassword(input.Password, input.Username));
         errors.AddRange(CheckProfile(input.Nickname, input.ProfileId, out nickname));
         return errors;
