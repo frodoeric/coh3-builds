@@ -185,6 +185,7 @@ public sealed class BuildStore : IBuildStore
         AddColumn(connection, "patch");
         AddColumn(connection, "source");
         AddColumn(connection, "uses", "INTEGER NOT NULL DEFAULT 0");
+        AddColumn(connection, "map");
         Execute(connection, """
             CREATE INDEX IF NOT EXISTS builds_created ON builds (created_at, creator_network);
             CREATE INDEX IF NOT EXISTS builds_owner ON builds (owner_id);
@@ -575,9 +576,9 @@ public sealed class BuildStore : IBuildStore
         using var connection = Open();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO builds (id, title, author, faction, battlegroup, vs_faction, notes, steps, loop, mode, patch, source, edit_token_hash, creator_network,
+            INSERT INTO builds (id, title, author, faction, battlegroup, vs_faction, notes, steps, loop, mode, patch, source, map, edit_token_hash, creator_network,
                 owner_id, owner_username, created_at, updated_at)
-            VALUES ($id, $title, $author, $faction, $battlegroup, $vs, $notes, $steps, $loop, $mode, $patch, $source, $hash, $network, $owner, $username, $now, $now)
+            VALUES ($id, $title, $author, $faction, $battlegroup, $vs, $notes, $steps, $loop, $mode, $patch, $source, $map, $hash, $network, $owner, $username, $now, $now)
             """;
         AddContent(command, input);
         command.Parameters.AddWithValue("$id", id);
@@ -601,7 +602,7 @@ public sealed class BuildStore : IBuildStore
         using var command = connection.CreateCommand();
         command.CommandText = """
             UPDATE builds SET title = $title, author = $author, faction = $faction, battlegroup = $battlegroup,
-                vs_faction = $vs, notes = $notes, steps = $steps, loop = $loop, mode = $mode, patch = $patch, source = $source, updated_at = $now
+                vs_faction = $vs, notes = $notes, steps = $steps, loop = $loop, mode = $mode, patch = $patch, source = $source, map = $map, updated_at = $now
             WHERE id = $id
             """;
         AddContent(command, input);
@@ -643,11 +644,11 @@ public sealed class BuildStore : IBuildStore
         using var connection = Open();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO builds (id, title, author, faction, battlegroup, vs_faction, notes, steps, loop, mode, patch, source, is_base, seed_key, created_at, updated_at)
-            VALUES ($id, $title, $author, $faction, $battlegroup, $vs, $notes, $steps, $loop, $mode, $patch, $source, 1, $seed, $now, $now)
+            INSERT INTO builds (id, title, author, faction, battlegroup, vs_faction, notes, steps, loop, mode, patch, source, map, is_base, seed_key, created_at, updated_at)
+            VALUES ($id, $title, $author, $faction, $battlegroup, $vs, $notes, $steps, $loop, $mode, $patch, $source, $map, 1, $seed, $now, $now)
             ON CONFLICT (seed_key) DO UPDATE SET title = excluded.title, author = excluded.author, faction = excluded.faction,
                 battlegroup = excluded.battlegroup, vs_faction = excluded.vs_faction, notes = excluded.notes, steps = excluded.steps,
-                loop = excluded.loop, mode = excluded.mode, patch = excluded.patch, source = excluded.source,
+                loop = excluded.loop, mode = excluded.mode, patch = excluded.patch, source = excluded.source, map = excluded.map,
                 updated_at = CASE WHEN builds.steps = excluded.steps AND builds.title = excluded.title AND builds.loop IS excluded.loop
                     THEN builds.updated_at ELSE excluded.updated_at END
             """;
@@ -687,6 +688,7 @@ public sealed class BuildStore : IBuildStore
         command.Parameters.AddWithValue("$mode", (object?)input.Mode ?? DBNull.Value);
         command.Parameters.AddWithValue("$patch", (object?)input.Patch ?? DBNull.Value);
         command.Parameters.AddWithValue("$source", (object?)input.Source ?? DBNull.Value);
+        command.Parameters.AddWithValue("$map", (object?)input.Map ?? DBNull.Value);
     }
 
     private static List<Build> ReadAll(SqliteCommand command)
@@ -710,6 +712,7 @@ public sealed class BuildStore : IBuildStore
                 Mode: Nullable("mode"),
                 Patch: Nullable("patch"),
                 Source: Nullable("source"),
+                Map: Nullable("map"),
                 Uses: (int)(long)reader["uses"]));
         }
         return builds;

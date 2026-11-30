@@ -65,7 +65,8 @@ const tokens = () => store.get('coh3-build-tokens', {});
 // so their language is dropped once and the alarm starts in English.
 const PREFS_KEY = 'coh3-build-prefs';
 const PREFS_VERSION = 2;
-const defaultPrefs = { language: 'en-US', voices: {}, lead: 10, author: '', mode: '', faction: '', battlegroup: '', vs: '', sort: 'top' };
+const defaultPrefs = { language: 'en-US', voices: {}, lead: 10, author: '', mode: '', faction: '', battlegroup: '', vs: '', sort: 'top',
+  patch: '', map: '', q: '', scope: 'all' };
 function storedPrefs() {
   const saved = store.get(PREFS_KEY, {});
   if (saved.v === PREFS_VERSION) return saved;
@@ -256,6 +257,9 @@ function stepLabel(step) {
 const tag = (text, cls = '', title = null) => h('span', { class: 'tag' + (cls ? ' ' + cls : ''), title }, text);
 
 const PATCH_PATTERN = /^\d+\.\d+(\.\d+)?$/;
+const MAP_PATTERN = /^[a-z0-9_]{1,60}$/;
+/** "ancona_railyard_2p" → "Ancona Railyard": underscores to spaces, the player count dropped, words capitalized. */
+const mapName = slug => slug.replace(/_[2468]p$/, '').split('_').filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
 /** Compares two patches numerically ("3.0.10" > "3.0.9"; "3.0" = "3.0.0"): negative when a is older. */
 function comparePatch(a, b) {
   const pa = a.split('.').map(Number), pb = b.split('.').map(Number);
@@ -302,6 +306,7 @@ function buildTags(build) {
     tag(build.battlegroup ?? 'any battlegroup', build.battlegroup ? '' : 'any'),
     tag(build.vsFaction ? `vs ${FACTION_LABEL[build.vsFaction] ?? build.vsFaction}` : 'vs any', build.vsFaction ? '' : 'any'),
     patchTag(build),
+    build.map ? tag(mapName(build.map), 'map', `Made for ${build.map}`) : null,
     build.loop ? tag(`↻ loop from ${clock(build.loop.from)}`, 'any', loopText(build.loop)) : null);
 }
 
@@ -358,42 +363,84 @@ function showFlash() {
 async function listPage() {
   await getCatalog();
   const p = prefs();
-  const filters = { mode: MODES.includes(p.mode) ? p.mode : '', faction: p.faction, battlegroup: p.battlegroup, vs: p.vs, sort: ['new', 'used'].includes(p.sort) ? p.sort : 'top' };
+  const filters = {
+    mode: MODES.includes(p.mode) ? p.mode : '', faction: p.faction, battlegroup: p.battlegroup, vs: p.vs,
+    sort: ['new', 'used'].includes(p.sort) ? p.sort : 'top',
+    patch: p.patch ?? '', map: p.map ?? '', q: p.q ?? '', scope: ['mine', 'saved'].includes(p.scope) ? p.scope : 'all',
+  };
   const results = h('div', { class: 'grid' });
   const filterBar = h('div', { class: 'filters' });
+  const count = h('span', { class: 'muted small' });
+  let loaded = []; // the builds of the server's filters (or of the account), before patch, map and search
+  let account = null; // /api/account/builds, once, for "My builds" and "Saved"
+
+  // One input for the whole page, so typing never loses focus when the bar is drawn again.
+  let searchTimer = 0;
+  const search = h('input', { type: 'search', class: 'search', value: filters.q, placeholder: 'Search title, author, units, notes…',
+    'aria-label': 'Search builds', oninput: e => {
+      filters.q = e.target.value;
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(show, 150);
+    } });
 
   async function load() {
     savePrefs(filters);
-    const query = new URLSearchParams(Object.entries(filters).filter(([, v]) => v)).toString();
-    const builds = await api('/api/builds' + (query ? '?' + query : ''));
-    // The most liked of this list stand out, whichever order it is shown in.
-    const top = new Set([...builds].filter(b => b.likes > 0).sort((a, b) => b.likes - a.likes).slice(0, TOP_HIGHLIGHT).map(b => b.id));
-    results.replaceChildren(...(builds.length === 0
-      ? [h('p', { class: 'muted' }, 'No builds for these filters yet. ', h('a', { href: '#/new' }, 'Create one'), '.')]
-      : builds.map(b => card(b, top.has(b.id)))));
+    const scope = me ? filters.scope : 'all';
+    if (scope !== 'all') {
+      account ??= await api('/api/account/builds');
+      loaded = scope === 'mine' ? account.builds : account.saved;
+    } else {
+      // Mode, faction, battlegroup and opponent on the server; patch, map and search here, over the loaded list.
+      const server = { mode: filters.mode, faction: filters.faction, battlegroup: filters.battlegroup, vs: filters.vs, sort: filters.sort };
+      const query = new URLSearchParams(Object.entries(server).filter(([, v]) => v)).toString();
+      loaded = await api('/api/builds' + (query ? '?' + query : ''));
+    }
+    renderFilters();
+    show();
   }
 
+  function show() {
+    savePrefs(filters);
+    const builds = sortBuilds(loaded.filter(b => matchesFilters(b, filters)), filters.sort);
+    // The most liked of this list stand out, whichever order it is shown in.
+    const top = new Set([...builds].filter(b => b.likes > 0).sort((a, b) => b.likes - a.likes).slice(0, TOP_HIGHLIGHT).map(b => b.id));
+    count.textContent = loaded.length ? `${builds.length} of ${loaded.length}` : '';
+    const empty = me && filters.scope === 'saved' && loaded.length === 0 ? ['Press ☆ Save on a build to keep it here.']
+      : me && filters.scope === 'mine' && loaded.length === 0 ? ['You have not published a build yet. ', h('a', { href: '#/new' }, 'Create one'), '.']
+      : ['No builds for these filters yet. ', h('a', { href: '#/new' }, 'Create one'), '.'];
+    results.replaceChildren(...(builds.length === 0 ? [h('p', { class: 'muted' }, empty)] : builds.map(b => card(b, top.has(b.id)))));
+  }
+
+  const chips = (options, current, pick) => h('div', { class: 'chips' }, options.map(([id, label]) =>
+    h('button', { class: 'chip' + (current === id ? ' on' : ''), onclick: () => pick(id) }, label)));
+  const change = (key, reload = true) => value => {
+    filters[key] = value;
+    if (key === 'faction') filters.battlegroup = '';
+    if (reload) load(); else { renderFilters(); show(); }
+  };
+
   function renderFilters() {
+    // Patches and maps of the loaded builds (newest patch first); a chosen one stays listed even when none has it now.
+    const patches = [...new Set([...loaded.map(b => b.patch), filters.patch].filter(Boolean))].sort((a, b) => comparePatch(b, a));
+    const maps = [...new Set([...loaded.map(b => b.map), filters.map].filter(Boolean))].sort((a, b) => mapName(a).localeCompare(mapName(b)));
     filterBar.replaceChildren(
-      // The mode first: a 1v1 build rarely works in a 4v4. A build for any mode shows under every mode.
-      h('label', { class: 'field mode-filter' }, 'Mode', h('div', { class: 'chips' },
-        [['', 'Any'], ...MODES.map(m => [m, m])].map(([id, label]) => h('button', {
-          class: 'chip' + (filters.mode === id ? ' on' : ''),
-          onclick: () => { filters.mode = id; renderFilters(); load(); },
-        }, label)))),
-      h('label', { class: 'field' }, 'Your faction', h('div', { class: 'chips' },
-        h('button', { class: 'chip' + (filters.faction ? '' : ' on'), onclick: () => { filters.faction = ''; filters.battlegroup = ''; renderFilters(); load(); } }, 'All'),
-        FACTIONS.map(([id, label]) => h('button', {
-          class: 'chip' + (filters.faction === id ? ' on' : ''),
-          onclick: () => { filters.faction = id; filters.battlegroup = ''; renderFilters(); load(); },
-        }, label)))),
-      h('label', { class: 'field' }, 'Battlegroup', battlegroupSelect(filters.faction, filters.battlegroup, v => { filters.battlegroup = v; load(); })),
-      h('label', { class: 'field' }, 'Opponent', factionSelect(filters.vs, v => { filters.vs = v; load(); }, { allowAny: true })),
-      h('label', { class: 'field' }, 'Order', h('div', { class: 'chips' },
-        [['top', 'Most liked'], ['used', 'Most used'], ['new', 'Newest']].map(([id, label]) => h('button', {
-          class: 'chip' + (filters.sort === id ? ' on' : ''),
-          onclick: () => { filters.sort = id; renderFilters(); load(); },
-        }, label)))));
+      // The mode first and biggest: a 1v1 build rarely works in a 4v4. A build for any mode shows under every mode.
+      h('div', { class: 'filter-main' },
+        h('label', { class: 'field mode-filter' }, 'Mode', chips([['', 'Any'], ...MODES.map(m => [m, m])], filters.mode, change('mode'))),
+        h('label', { class: 'field search-field' }, h('span', {}, 'Search ', count), search),
+        me ? h('label', { class: 'field' }, 'Show', chips([['all', 'All builds'], ['mine', 'My builds'], ['saved', 'Saved']], filters.scope, change('scope'))) : null),
+      h('div', { class: 'filter-rest' },
+        h('label', { class: 'field' }, 'Your faction', chips([['', 'All'], ...FACTIONS], filters.faction ?? '', change('faction'))),
+        h('label', { class: 'field' }, 'Battlegroup', battlegroupSelect(filters.faction, filters.battlegroup, change('battlegroup'))),
+        h('label', { class: 'field' }, 'Opponent', factionSelect(filters.vs, change('vs'), { allowAny: true })),
+        h('label', { class: 'field' }, 'Patch', h('select', { onchange: e => change('patch', false)(e.target.value) },
+          h('option', { value: '' }, 'Any'),
+          patches.map(v => h('option', { value: v, selected: v === filters.patch }, v === site.currentPatch ? `${v} (current)` : v)))),
+        // Only when some build names a map: a list with "Any" alone says nothing.
+        maps.length ? h('label', { class: 'field' }, 'Map', h('select', { onchange: e => change('map', false)(e.target.value) },
+          h('option', { value: '' }, 'Any'),
+          maps.map(v => h('option', { value: v, selected: v === filters.map }, mapName(v))))) : null,
+        h('label', { class: 'field' }, 'Order', chips([['top', 'Most liked'], ['used', 'Most used'], ['new', 'Newest']], filters.sort, change('sort')))));
   }
 
   renderFilters();
@@ -401,6 +448,29 @@ async function listPage() {
     h('p', { class: 'muted' }, 'Pick a build and press Start when the match begins: the page reads each step aloud a few seconds early.'),
     filterBar, results);
   await load();
+}
+
+/** Every filter of the list, as the server applies the first four: a build without a mode, opponent, patch or map matches any. */
+function matchesFilters(build, f) {
+  if (f.mode && build.mode && build.mode !== f.mode) return false;
+  if (f.faction && build.faction !== f.faction) return false;
+  if (f.battlegroup && build.battlegroup !== f.battlegroup) return false;
+  if (f.vs && build.vsFaction && build.vsFaction !== f.vs) return false;
+  if (f.patch && build.patch && build.patch !== f.patch) return false;
+  if (f.map && build.map && build.map !== f.map) return false;
+  const words = (f.q ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return true;
+  const things = build.steps.flatMap(s => [s, ...(s.options ?? [])]).flatMap(t => [t.kind === 'choice' ? '' : t.name, t.squad, t.namePt]);
+  const text = [build.title, build.author, build.ownerUsername, build.source, build.notes, build.battlegroup, build.map && mapName(build.map), ...things]
+    .filter(Boolean).join(' ').toLowerCase();
+  return words.every(w => text.includes(w));
+}
+
+/** The server's orders, for lists sorted here ("My builds", "Saved"): most liked, most used or newest. */
+function sortBuilds(builds, sort) {
+  const newer = (a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
+  const liked = (a, b) => (b.likes ?? 0) - (a.likes ?? 0) || Number(b.isBase) - Number(a.isBase) || newer(a, b);
+  return [...builds].sort(sort === 'new' ? newer : sort === 'used' ? (a, b) => (b.uses ?? 0) - (a.uses ?? 0) || liked(a, b) : liked);
 }
 
 function card(build, isTop = false) {
@@ -664,9 +734,9 @@ async function editorPage({ id, from }) {
   const byAccount = !id || !!source.ownerUsername;
   const draft = source
     ? { title: id ? source.title : `${source.title} (custom)`.slice(0, 80), author: id ? source.author : p.author, mode: source.mode ?? '', faction: source.faction,
-        battlegroup: source.battlegroup ?? '', vsFaction: source.vsFaction ?? '', patch: source.patch ?? '', source: source.source ?? '', notes: source.notes ?? '', steps: structuredClone(source.steps),
+        battlegroup: source.battlegroup ?? '', vsFaction: source.vsFaction ?? '', patch: source.patch ?? '', source: source.source ?? '', map: source.map ?? '', notes: source.notes ?? '', steps: structuredClone(source.steps),
         loop: source.loop ? { ...source.loop } : null }
-    : { title: '', author: p.author, mode: MODES.includes(p.mode) ? p.mode : '', faction: p.faction || 'British', battlegroup: p.battlegroup || '', vsFaction: '', patch: site.currentPatch ?? '', source: '', notes: '', steps: [], loop: null };
+    : { title: '', author: p.author, mode: MODES.includes(p.mode) ? p.mode : '', faction: p.faction || 'British', battlegroup: p.battlegroup || '', vsFaction: '', patch: site.currentPatch ?? '', source: '', map: '', notes: '', steps: [], loop: null };
 
   // Unsaved work from before (reload, closed tab, new site version) comes back; only changes are kept.
   const key = draftKey({ id, from });
@@ -924,7 +994,9 @@ async function editorPage({ id, from }) {
     const author = byAccount ? me?.nickname ?? '' : draft.author;
     const patch = (draft.patch ?? '').trim();
     if (patch && !PATCH_PATTERN.test(patch)) { errorsEl.replaceChildren(h('p', { class: 'error' }, 'The patch is written like 3.0.4 (or left empty).')); return; }
-    const body = JSON.stringify({ ...draft, author, mode: draft.mode || null, patch: patch || null, source: (draft.source ?? '').trim() || null, battlegroup: draft.battlegroup || null, vsFaction: draft.vsFaction || null, notes: draft.notes || null });
+    const map = (draft.map ?? '').trim().toLowerCase();
+    if (map && !MAP_PATTERN.test(map)) { errorsEl.replaceChildren(h('p', { class: 'error' }, 'The map is the game’s scenario name, like ancona_railyard_2p (letters, digits and _).')); return; }
+    const body = JSON.stringify({ ...draft, author, mode: draft.mode || null, patch: patch || null, map: map || null, source: (draft.source ?? '').trim() || null, battlegroup: draft.battlegroup || null, vsFaction: draft.vsFaction || null, notes: draft.notes || null });
     try {
       if (id) {
         await api(`/api/builds/${id}`, { method: 'PUT', body, headers: token ? { 'X-Edit-Token': token } : {} });
@@ -968,6 +1040,11 @@ async function editorPage({ id, from }) {
       .map(([value, label]) => h('option', { value, selected: value === sourceKind }, label)));
   showSourceText();
 
+  // The maps builds already use, as suggestions (the game's scenario names).
+  const mapList = h('datalist', { id: 'map-list' });
+  api('/api/builds').then(all => mapList.replaceChildren(...[...new Set(all.map(b => b.map).filter(Boolean))].sort()
+    .map(m => h('option', { value: m }, mapName(m))))).catch(() => {});
+
   renderBattlegroup();
   // A build that just came from a replay says so (once); otherwise a restored draft offers to discard it.
   const imported = !id && !from ? importNotice : null;
@@ -993,6 +1070,10 @@ async function editorPage({ id, from }) {
           h('label', { class: 'field' }, 'Faction', factionSelect(draft.faction, v => { draft.faction = v; draft.battlegroup = ''; renderBattlegroup(); renderSteps(); renderPalette(); })),
           h('label', { class: 'field' }, 'Battlegroup', bgHolder),
           h('label', { class: 'field' }, 'Source', sourceSelect, sourceText),
+          h('label', { class: 'field' }, 'Map (optional)',
+            h('input', { type: 'text', value: draft.map ?? '', maxlength: 60, list: 'map-list', placeholder: 'any map, or e.g. ancona_railyard_2p',
+              spellcheck: 'false', autocomplete: 'off', oninput: e => { draft.map = e.target.value; } }),
+            mapList),
           h('label', { class: 'field' }, 'Game patch',
             h('input', { type: 'text', value: draft.patch ?? '', maxlength: 12, placeholder: site.currentPatch ?? '3.0.4', inputmode: 'decimal',
               oninput: e => { draft.patch = e.target.value; } }),
@@ -1253,6 +1334,7 @@ async function importPage() {
         // The replay does not say its patch; a replay being imported is almost always from the current one.
         patch: site.currentPatch ?? '',
         source: SOURCE_REPLAY,
+        map: MAP_PATTERN.test(replay.map ?? '') ? replay.map : '',
         // A 1v1: the build is against that faction.
         vsFaction: opponents.length === 1 ? opponents[0].faction : '',
         notes: `Imported from a replay on ${replay.map} (${replay.mode}, ${clock(replay.durationSeconds)}).`,

@@ -130,7 +130,7 @@ de cada script na página para o navegador nunca usar uma cópia velha.
   por hora por IP e um campo escondido (`website`) que bots preenchem (mesma resposta, nada guardado).
 - **Builds de base** = `alarm-builds/*.json` (`BaseBuilds`, `seed_key` = nome do arquivo, atualizados quando o arquivo
   muda, validados como os do visitante; o que não passa vai para o log). Formato:
-  `{title, myFaction, mode?, patch?, source?, vsFaction?, battlegroup?, loop?, steps:[{at:"m:ss", unitName, unitNamePt?, quantity, kind, squad, options}]}`.
+  `{title, myFaction, mode?, patch?, source?, map?, vsFaction?, battlegroup?, loop?, steps:[{at:"m:ss", unitName, unitNamePt?, quantity, kind, squad, options}]}`.
   Sem nome de jogador nos arquivos (só "jogador do top"); desbloqueios de battlegroup entram como passos `note`.
   `top-build-*-1v1.json` não têm `battlegroup` (aparecem com qualquer filtro). **Não existe fonte pública de builds**
   (coh3stats/cohstats não têm dataset de build order; o cohdb mostra o build de cada replay, sem API nem licença):
@@ -169,6 +169,19 @@ de cada script na página para o navegador nunca usar uma cópia velha.
   cartão mostra "⚠ 2 steps without an identified unit" e contorna o ícone; a página do build mostra o mesmo aviso acima
   dos passos e marca as linhas (⚠). Acontece com builds salvos antes de um patch renomear uma unidade. O editor continua
   marcando os passos inválidos como antes.
+- **Filtros da lista** (pedido do dono: o modo é o mais importante). Barra em duas linhas: em cima o **Mode** (chips
+  maiores), a **busca** e, logado, **All builds / My builds / Saved** (de `/api/account/builds`, lido uma vez); embaixo
+  facção, battlegroup, adversário, **Patch** (os patches dos builds carregados, o mais novo primeiro, "(current)" no atual)
+  e **Map** (os mapas dos builds carregados; o campo só aparece quando algum build tem mapa), e a ordem. Modo, facção,
+  battlegroup e adversário vão ao servidor como antes; patch, mapa e busca são filtrados no navegador sobre a lista
+  carregada (até 200; `matchesFilters`), e as listas da conta são filtradas e ordenadas (`sortBuilds`) no navegador. Build
+  sem modo, adversário, patch ou mapa aparece em qualquer filtro desses. A busca (sem diferenciar maiúsculas, todas as
+  palavras) olha título, autor, origem, notas, battlegroup, mapa e os nomes de unidade/base/upgrade dos passos e opções.
+  Tudo fica nas prefs (`patch`, `map`, `q`, `scope`). **Mapa**: campo opcional `map` (nome do cenário do jogo,
+  `^[a-z0-9_]+$`, até 60, `BuildValidator.ValidMap`), coluna/campo `map`; chip com nome legível (`mapName`:
+  "ancona_railyard_2p" → "Ancona Railyard"); no editor, texto livre com `datalist` dos mapas que os builds já usam; "Use
+  this build" de um replay põe o mapa do replay. Nenhum build de base é de um mapa só (nenhum cita Ancona Railyard ou
+  outro mapa), então nenhum tem `"map"`.
 - **Alarme no navegador** (`alarm.js`, porta do alarme desktop original): `speechSynthesis` e bipes por WebAudio. Cada
   unidade de um passo é pedida um tempo de build depois da anterior (30 s se desconhecido). **Voz**: `voicesFor` põe
   primeiro as neurais ("Natural"/"Online", Edge), depois as do Google (Chrome), por último as do Windows. Seletor

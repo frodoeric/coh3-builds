@@ -125,6 +125,24 @@ public sealed class ModeTests
         Assert.Equal(("2v2", "3.0.2", "Community tip"), (input.Mode, input.Patch, input.Source));
     }
 
+    [Theory]
+    [InlineData("ancona_railyard_2p", "ancona_railyard_2p", true)]
+    [InlineData(" Wadi_Darnah_4P ", "wadi_darnah_4p", true)]
+    [InlineData("", null, true)]
+    [InlineData("ancona railyard", "ancona railyard", false)]
+    [InlineData("../maps", "../maps", false)]
+    public void A_map_is_the_game_scenario_name(string map, string? expected, bool valid)
+    {
+        var (errors, clean) = BuildValidator.Validate(Input(null) with { Map = map }, BuildValidatorTests.Catalog);
+        Assert.Equal(expected, clean.Map);
+        Assert.Equal(valid, !errors.Any(e => e.Contains("map")));
+        Assert.Contains(BuildValidator.Validate(Input(null) with { Map = new string('a', 61) }, BuildValidatorTests.Catalog).Errors, e => e.Contains("map"));
+    }
+
+    [Fact]
+    public void Base_builds_read_their_map() =>
+        Assert.Equal("ancona_railyard_2p", BaseBuilds.Read(JsonNode.Parse("""{ "title": "X", "myFaction": "British", "map": "ancona_railyard_2p", "steps": [] }""")!).Map);
+
     [Fact]
     public void A_source_is_cleaned_and_has_at_most_80_characters()
     {
@@ -388,6 +406,19 @@ public abstract class BuildStoreContract
 
         Assert.Equal(["Used", "Liked", "Neither"], store.List(null, null, null, BuildSort.Used).Select(b => b.Title));
         Assert.Equal(["Liked", "Neither", "Used"], store.List(null, null, null).Select(b => b.Title));
+    }
+
+    [SkippableFact]
+    public void The_map_is_saved_changed_and_cleared()
+    {
+        var store = NewStore();
+        var (build, token) = store.Create(Input() with { Map = "ancona_railyard_2p" }, Now);
+        Assert.Equal("ancona_railyard_2p", store.Get(build.Id)!.Map);
+        store.Update(build.Id, token, Input(), Now);
+        Assert.Null(store.Get(build.Id)!.Map);
+
+        store.UpsertBase("mapped", Input("Base", vs: null) with { Map = "wadi_darnah_4p" }, Now);
+        Assert.Equal("wadi_darnah_4p", Assert.Single(store.List(null, null, null), b => b.IsBase).Map);
     }
 
     [SkippableFact]
@@ -822,7 +853,7 @@ public sealed class BuildStoreTests : BuildStoreContract, IDisposable
         var store = NewStore();
 
         var old = store.Get("old1")!;
-        Assert.Equal(("Old build", null, null, null, null, 0), (old.Title, old.Loop, old.Mode, old.Patch, old.Source, old.Uses));
+        Assert.Equal(("Old build", null, null, null, null, 0, null), (old.Title, old.Loop, old.Mode, old.Patch, old.Source, old.Uses, old.Map));
         Assert.Equal(UseResult.Counted, store.Use("old1", "visitor-aaaaaaaaaaaa", Now).Result);
         var (build, _) = store.Create(Input() with { Loop = new BuildLoop(1200, 180) }, Now);
         Assert.Equal(new BuildLoop(1200, 180), store.Get(build.Id)!.Loop);
