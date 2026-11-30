@@ -2,12 +2,14 @@
   --bg: #f6f5f1; --surface: #ffffff; --surface-2: #efede6; --text: #1f2421; --muted: #5f665f;
   --line: #d9d6cc; --accent: #2f5d50; --accent-text: #ffffff; --danger: #a33a2c; --warn-bg: #fff3d6;
   --infantry: #4a6fa5; --team_weapons: #8a6d3b; --vehicles: #5b7a3a; --building: #6b5b8a; --upgrade: #2f7f86; --choice: #a35a2c; --note: #5d6670;
+  --fork: #343a40;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #161917; --surface: #1f2421; --surface-2: #2a302c; --text: #e8eae6; --muted: #a3aaa3;
     --line: #3a423d; --accent: #7fb8a4; --accent-text: #10201a; --danger: #e07a6a; --warn-bg: #3d3420;
+    --fork: #4b535b;
   }
 }
 * { box-sizing: border-box; }
@@ -62,7 +64,10 @@ label.field > * { color: var(--text); font-size: 15px; }
 .icon.small { width: 30px; height: 30px; font-size: 11px; }
 .icon img { width: 100%; height: 100%; object-fit: cover; background: #2b2f2c; }
 .icon.infantry { background: var(--infantry); } .icon.team_weapons { background: var(--team_weapons); } .icon.vehicles { background: var(--vehicles); }
-.icon.building { background: var(--building); } .icon.upgrade { background: var(--upgrade); } .icon.choice { background: var(--choice); }
+.icon.building { background: var(--building); } .icon.upgrade { background: var(--upgrade); }
+/* A choice ("if you see X, do Y") is an "if" in a neutral dark color, never the warning-like orange. */
+.icon.choice { background: var(--fork); font-size: 15px; font-style: italic; letter-spacing: .02em; }
+.icon.choice.small { font-size: 13px; }
 
 .build-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
 @media (max-width: 860px) { .build-layout { grid-template-columns: 1fr; } .player { order: -1; } }
@@ -178,6 +183,13 @@ label.trap { position: absolute; left: -10000px; width: 1px; height: 1px; overfl
 .tag.mode { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 650; }
 .tag.any { background: transparent; color: var(--muted); }
 .tag.patch { font-variant-numeric: tabular-nums; }
+/* Steps the current game data does not know (a patch renamed the unit...). */
+.incomplete { font-size: 13px; color: var(--danger); font-weight: 600; }
+h2 + .incomplete { margin: -4px 0 8px; }
+.card .incomplete { position: relative; z-index: 1; cursor: help; align-self: flex-start; }
+.icon.unknown { outline: 2px dashed var(--danger); outline-offset: -2px; }
+.step.unknown { border-color: var(--danger); border-style: dashed; }
+.unknown-mark { color: var(--danger); font-weight: 700; cursor: help; }
 .tag.outdated { background: var(--warn-bg); color: var(--text); border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); cursor: help; }
 h1 + .tags { margin: 4px 0 6px; }
 .filters .mode-filter .chip { font-weight: 650; }

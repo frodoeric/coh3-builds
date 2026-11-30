@@ -192,7 +192,8 @@ function initials(name) {
 /** Portrait (local game install only) or a colored badge by kind/category. */
 function iconFor(thing, faction, small = false) {
   const size = small ? ' small' : '';
-  if (thing.kind === 'choice') return h('span', { class: 'icon choice' + size, title: 'Choice' }, '?');
+  // "if" in a neutral dark color: a choice is not a problem (the warning orange read as one), it depends on the opponent.
+  if (thing.kind === 'choice') return h('span', { class: 'icon choice' + size, title: 'Choice: depends on what the opponent does' }, 'if');
   if (thing.kind === 'note') return h('span', { class: 'icon note' + size, title: 'Text step' }, '✎');
   const unit = thing.kind === 'building' || thing.kind === 'upgrade' ? null : unitOf(faction, thing.name);
   const badge = () => thing.kind === 'building' ? h('span', { class: 'icon building' + size, title: thing.name }, '⌂')
@@ -206,6 +207,34 @@ function iconFor(thing, faction, small = false) {
   const icon = h('span', { class: `icon pic ${mark}${size}`, title: thing.name }, img);
   img.addEventListener('error', () => icon.replaceWith(badge()), { once: true });
   return icon;
+}
+
+const sameName = (a, b) => (a ?? '').toLowerCase() === (b ?? '').toLowerCase();
+
+/**
+ * Whether the current catalog knows a step's unit, building or upgrade for this faction (and battlegroup, when it has one),
+ * as BuildValidator checks it; a choice needs all its options known. Text steps always are. Without catalog data for the
+ * faction nothing is flagged. A build saved before a patch renamed a unit has steps that are no longer known.
+ */
+function isKnown(thing, faction, battlegroup) {
+  const data = factionData(faction);
+  if (!data || thing.kind === 'note') return true;
+  if (thing.kind === 'choice') return (thing.options ?? []).every(o => isKnown(o, faction, battlegroup));
+  if (thing.kind === 'building') return data.buildings.some(b => sameName(b, thing.name));
+  if (thing.kind === 'upgrade' && thing.squad) return !!unitOf(faction, thing.squad)?.upgrades.some(u => sameName(u, thing.name));
+  if (thing.kind === 'upgrade') return data.upgrades.some(u => sameName(u.name, thing.name));
+  const group = battlegroup ? data.battlegroups.find(b => sameName(b.name, battlegroup)) : null;
+  return group ? group.units.some(u => sameName(u, thing.name)) : data.units.some(u => sameName(u.name, thing.name));
+}
+
+/** The indexes of a build's steps the catalog does not know (see isKnown). */
+const unknownSteps = build => new Set(build.steps.map((s, i) => isKnown(s, build.faction, build.battlegroup) ? -1 : i).filter(i => i >= 0));
+
+/** "⚠ 2 steps without an identified unit", or nothing when every step is known. */
+function incompleteWarning(count) {
+  if (count === 0) return null;
+  return h('div', { class: 'incomplete', title: 'These steps name a unit, building or upgrade the current game data does not have for this faction or battlegroup (a patch may have renamed it).' },
+    `⚠ ${count} step${count === 1 ? '' : 's'} without an identified unit`);
 }
 
 function signalText(id) { return (catalog?.signals?.[id] ?? [id])[0]; }
@@ -383,7 +412,12 @@ function card(build, isTop = false) {
       h('span', { class: 'likes' + (build.likes > 0 ? ' some' : ''), title: `${build.likes} like${build.likes === 1 ? '' : 's'}` }, `♥ ${build.likes}`)),
     buildTags(build),
     h('div', { class: 'meta' }, byline(build), usesText(build)),
-    h('div', { class: 'strip' }, build.steps.slice(0, 12).map(s => iconFor(s, build.faction, true))));
+    incompleteWarning(unknownSteps(build).size),
+    h('div', { class: 'strip' }, build.steps.slice(0, 12).map(s => {
+      const icon = iconFor(s, build.faction, true);
+      if (!isKnown(s, build.faction, build.battlegroup)) icon.classList.add('unknown');
+      return icon;
+    })));
 }
 
 async function buildPage(id) {
@@ -417,6 +451,8 @@ async function buildPage(id) {
   let followed = null; // the row the page last scrolled to
 
   const inLoop = step => !!build.loop && step.at >= build.loop.from;
+  // Steps the current catalog does not know, by their index in the build (step.src after expandLoop).
+  const unknown = unknownSteps(build);
   const keyOf = step => `${step.src}:${step.part}`;
 
   function alarmSteps() {
@@ -432,8 +468,9 @@ async function buildPage(id) {
     // One row per unit of the first time through; the loop's later rounds light up the same rows.
     rows = steps.filter(step => step.round === 0).map(step => ({
       step,
-      el: h('li', { class: 'step' + (inLoop(step) ? ' in-loop' : '') },
+      el: h('li', { class: 'step' + (inLoop(step) ? ' in-loop' : '') + (unknown.has(step.src) ? ' unknown' : '') },
         h('span', { class: 'time' }, clock(step.at)), iconFor(step, build.faction), h('span', {}, stepLabel(step)),
+        unknown.has(step.src) ? h('span', { class: 'unknown-mark', title: 'Not in the current game data for this faction or battlegroup' }, '⚠') : null,
         inLoop(step) ? h('span', { class: 'loop-mark', title: 'Repeats in the loop' }, '↻') : null),
     }));
     stepsEl.replaceChildren(...rows.map(r => r.el));
@@ -603,7 +640,7 @@ async function buildPage(id) {
     build.notes ? h('p', {}, build.notes) : null,
     actions,
     onPhone() ? null : phoneTip(),
-    h('div', { class: 'build-layout' }, h('div', {}, h('h2', {}, 'Steps (one line per unit)'), stepsEl,
+    h('div', { class: 'build-layout' }, h('div', {}, h('h2', {}, 'Steps (one line per unit)'), incompleteWarning(unknownSteps(build).size), stepsEl,
       build.loop ? h('p', { class: 'loop-note' }, '↻ ', loopText(build.loop)) : null), player));
   setupAlarm();
 }

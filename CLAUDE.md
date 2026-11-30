@@ -161,6 +161,14 @@ de cada script na página para o navegador nunca usar uma cópia velha.
   para ligar uma política de TTL do Firestore nesse campo, grupo de coleções `uses`) + `FieldValue.Increment` no campo
   `uses`, na mesma transação. Apagar o build apaga os usos. "▶ used N×" nos cartões e na página (some com 0); a lista
   ganhou a ordem "Most used" (`?sort=used`: usos, depois likes).
+- **Builds incompletos e escolhas mais claras**: o passo de escolha ("se vir X, faça Y") tem ícone próprio, um "if"
+  em cinza escuro (`--fork`; o garfo "⑂" saía minúsculo nas fontes do sistema), com tooltip "Choice: depends on what the opponent does" — antes era um "?" laranja que
+  parecia unidade não reconhecida. Um passo cuja unidade/base/upgrade (ou opção de escolha) não existe no catálogo atual
+  para a facção (e para o battlegroup, se tiver) conta como **não identificado** (`isKnown`/`unknownSteps` no `app.js`,
+  calculado no navegador a partir do `/api/catalog`, mesma regra do `BuildValidator`, sem diferenciar maiúsculas): o
+  cartão mostra "⚠ 2 steps without an identified unit" e contorna o ícone; a página do build mostra o mesmo aviso acima
+  dos passos e marca as linhas (⚠). Acontece com builds salvos antes de um patch renomear uma unidade. O editor continua
+  marcando os passos inválidos como antes.
 - **Alarme no navegador** (`alarm.js`, porta do alarme desktop original): `speechSynthesis` e bipes por WebAudio. Cada
   unidade de um passo é pedida um tempo de build depois da anterior (30 s se desconhecido). **Voz**: `voicesFor` põe
   primeiro as neurais ("Natural"/"Online", Edge), depois as do Google (Chrome), por último as do Windows. Seletor
