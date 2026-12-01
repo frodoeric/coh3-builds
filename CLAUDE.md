@@ -255,7 +255,10 @@ de cada script na página para o navegador nunca usar uma cópia velha.
   formas do plural ("секунду/секунды/секунд"). Nomes de unidade ficam em inglês (são os do jogo). Uma por opção de
   escolha, nomes falados curtos (`spokenUnit`); passo/opção `note` é lido como escrito, e aceita `namePt` (dito pela voz
   pt). **Idioma sem voz no navegador** (comum com coreano/japonês no Windows): a página avisa abaixo do seletor. Relógio = `performance.now()` a cada tick, ticks de um Web Worker; mede e mostra o atraso de cada
-  aviso. Sem início automático: o jogador aperta Start. **Rolagem automática** do próximo passo (`followNext`), menos
+  aviso. Sem início automático: o jogador aperta Start. **Clicar num passo com o alarme tocando** (ou Enter nele) leva o
+  relógio até ele, para frente ou para trás (`BuildAlarm.jumpTo`): os passos dali em diante voltam a ser ditos (o clicado
+  na hora, "Agora: ...") e os de antes contam como feitos; num passo do loop vale a rodada atual (`instanceOf`). Parado, o
+  clique não faz nada. **Rolagem automática** do próximo passo (`followNext`), menos
   nos 8 s depois de o visitante rolar à mão; com a página escondida pula sem animar. **No celular**: a página mostra
   "📱 Best on your phone" no computador; com o alarme tocando, a tela não apaga (Screen Wake Lock) e sair da página
   pergunta antes (clique em link do site, botão voltar via `hashchange` + `pushState`, `beforeunload`).

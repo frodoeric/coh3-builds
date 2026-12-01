@@ -634,7 +634,10 @@ async function buildPage(id) {
     // One row per unit of the first time through; the loop's later rounds light up the same rows.
     rows = steps.filter(step => step.round === 0).map(step => ({
       step,
-      el: h('li', { class: 'step' + (inLoop(step) ? ' in-loop' : '') + (unknown.has(step.src) ? ' unknown' : '') },
+      // While the alarm plays, a click (or Enter) on a step moves the timer to it: the player says where the match is.
+      el: h('li', { class: 'step' + (inLoop(step) ? ' in-loop' : '') + (unknown.has(step.src) ? ' unknown' : ''),
+          onclick: () => jumpTo(step),
+          onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); jumpTo(step); } } },
         h('span', { class: 'time' }, clock(step.at)), iconFor(step, build.faction), h('span', {}, stepLabel(step)),
         unknown.has(step.src) ? h('span', { class: 'unknown-mark', title: t('Not in the current game data for this faction or battlegroup') }, '⚠') : null,
         inLoop(step) ? h('span', { class: 'loop-mark', title: t('Repeats in the loop') }, '↻') : null),
@@ -643,19 +646,40 @@ async function buildPage(id) {
     update();
   }
 
+  // The round being played: the next step's, or the last one once everything is due.
+  function roundNow() {
+    const next = alarm.running ? alarm.nextIndex() : -1;
+    return next >= 0 ? alarm.steps[next].round : Math.max(0, ...alarm.steps.filter(s => s.at <= alarm.elapsed()).map(s => s.round));
+  }
+
+  /** A row's step in the round being played: a loop step's later rounds share its row. */
+  function instanceOf(step, round = roundNow()) {
+    return (inLoop(step) && alarm.steps.find(s => s.round === round && keyOf(s) === keyOf(step))) || step;
+  }
+
+  function jumpTo(step) {
+    if (!alarm?.running) return;
+    alarm.jumpTo(instanceOf(step).at);
+    followed = null;
+  }
+
   function update() {
     const elapsed = alarm.elapsed();
     clockEl.textContent = clock(elapsed);
     startBtn.textContent = alarm.running ? t('Stop') : t('Start');
     const next = alarm.running ? alarm.nextIndex() : -1;
     const nextStep = next >= 0 ? alarm.steps[next] : null;
-    // The round being played: the next step's, or the last one once everything is due.
-    const round = nextStep?.round ?? Math.max(0, ...alarm.steps.filter(s => s.at <= elapsed).map(s => s.round));
-    const byRound = new Map(alarm.steps.map(s => [`${s.round}|${keyOf(s)}`, s]));
+    const round = roundNow();
+    stepsEl.classList.toggle('live', alarm.running);
     rows.forEach(({ step, el }) => {
-      const current = (inLoop(step) && byRound.get(`${round}|${keyOf(step)}`)) || step;
+      const current = instanceOf(step, round);
       el.classList.toggle('done', alarm.running && current.at <= elapsed);
       el.classList.toggle('next', !!nextStep && current === nextStep);
+      // Clickable only while the alarm plays.
+      if (alarm.running !== el.hasAttribute('tabindex')) {
+        if (alarm.running) { el.tabIndex = 0; el.title = t('Move the timer to this step'); }
+        else { el.removeAttribute('tabindex'); el.removeAttribute('title'); }
+      }
     });
     followNext();
     if (nextStep) {
@@ -800,7 +824,9 @@ async function buildPage(id) {
     build.notes ? h('p', {}, build.notes) : null,
     actions,
     onPhone() ? null : phoneTip(),
-    h('div', { class: 'build-layout' }, h('div', {}, h('h2', {}, t('Steps (one line per unit)')), incompleteWarning(unknownSteps(build).size), stepsEl,
+    h('div', { class: 'build-layout' }, h('div', {}, h('h2', {}, t('Steps (one line per unit)')),
+      h('p', { class: 'muted small' }, t('While the alarm runs, click the step you are on to move the timer there.')),
+      incompleteWarning(unknownSteps(build).size), stepsEl,
       build.loop ? h('p', { class: 'loop-note' }, '↻ ', loopText(build.loop)) : null), player));
   setupAlarm();
 }

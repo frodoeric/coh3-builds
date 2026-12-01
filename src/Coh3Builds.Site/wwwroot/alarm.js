@@ -256,6 +256,7 @@ export class BuildAlarm {
     this.running = false;
     this.startedAt = 0;
     this.delays = []; // ms each warning came after its due moment
+    this.countFrom = 0; // warnings due at or before this second are late by design (the start, a jump) and not measured
     this.worker = null;
     this.audio = null;
   }
@@ -271,6 +272,7 @@ export class BuildAlarm {
     this.warned = this.steps.map(() => false);
     this.done = this.steps.map(() => false);
     this.delays = [];
+    this.countFrom = 0;
     this.startedAt = performance.now();
     this.running = true;
     this.worker ??= new Worker('ticker.js');
@@ -298,6 +300,19 @@ export class BuildAlarm {
     this.onChange?.();
   }
 
+  /**
+   * The player says where the match is (a click on a step): the clock jumps to `seconds`, forward or back. The steps
+   * from there on are said again, the one at that moment right away ("Now: ..."); the ones before count as done.
+   */
+  jumpTo(seconds) {
+    if (!this.running) return;
+    this.startedAt = performance.now() - seconds * 1000;
+    this.countFrom = seconds;
+    this.steps.forEach((step, i) => { this.warned[i] = this.done[i] = step.at < seconds; });
+    speechSynthesis.cancel();
+    this.tick();
+  }
+
   tick() {
     if (!this.running) return;
     const elapsed = this.elapsed();
@@ -310,7 +325,7 @@ export class BuildAlarm {
         if (elapsed <= step.at + LATE_TOLERANCE_SECONDS) {
           warnings.push(step);
           // Only warnings due after the start count: the first ones are "late" by design.
-          if (warnAt > 0) this.delays.push((elapsed - warnAt) * 1000);
+          if (warnAt > this.countFrom) this.delays.push((elapsed - warnAt) * 1000);
         }
       }
       if (!this.done[i] && elapsed >= step.at) {
