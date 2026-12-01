@@ -1,12 +1,16 @@
 // CoH3 Build Alarm: browse builds, play one with the voice alarm, customize and share.
 // Everything visitors write is put on the page as text (textContent), never as HTML.
 import { BuildAlarm, onePerUnit, resolveChoices, expandLoop, voicesFor, clock } from './alarm.js';
+import { t, tn, initLanguage, chooseLanguage, translatePage, voiceOf, LANGUAGES, language as uiLanguage } from './i18n.js';
 
-const FACTIONS = [['AfrikaKorps', 'DAK'], ['Wehrmacht', 'Wehrmacht'], ['Americans', 'Americans'], ['British', 'British']];
+// The page's language first: every text below is drawn in it (i18n.js).
+await initLanguage();
+
+const FACTIONS = [['AfrikaKorps', 'DAK'], ['Wehrmacht', 'Wehrmacht'], ['Americans', t('Americans')], ['British', t('British')]];
 const FACTION_LABEL = Object.fromEntries(FACTIONS);
 /** The game modes a build can be made for (BuildValidator.Modes); a build without one is for any mode. */
 const MODES = ['1v1', '2v2', '3v3', '4v4'];
-const CATEGORIES = [['infantry', 'Infantry'], ['team_weapons', 'Support weapons'], ['vehicles', 'Vehicles']];
+const CATEGORIES = [['infantry', t('Infantry')], ['team_weapons', t('Support weapons')], ['vehicles', t('Vehicles')]];
 const app = document.getElementById('app');
 let catalog = null;
 /** What /api/site says once per page load: { currentPatch: "3.0.4", balancePatch: "3.0.3" } (null when the server does not say). */
@@ -46,7 +50,8 @@ async function api(path, options = {}) {
   if (response.status === 204) return null;
   const body = response.headers.get('content-type')?.includes('json') ? await response.json() : null;
   if (!response.ok) {
-    const error = new Error(body?.errors?.join(' ') ?? body?.detail ?? `Request failed (${response.status}).`);
+    // The server's fixed messages are in the translations too; one with a value in it ("Step at 1:30: ...") stays English.
+    const error = new Error(body?.errors?.map(e => t(e)).join(' ') ?? (body?.detail ? t(body.detail) : t('Request failed ({status}).', { status: response.status })));
     error.status = response.status;
     throw error;
   }
@@ -62,10 +67,10 @@ const store = {
 const tokens = () => store.get('coh3-build-tokens', {});
 // Only what the visitor chose is saved, never the defaults, so a new default reaches everyone who did
 // not pick otherwise. Version 2: older saves kept the old default language (Portuguese) as if chosen,
-// so their language is dropped once and the alarm starts in English.
+// so their language is dropped once. A visitor who never picked a voice language hears the site's language.
 const PREFS_KEY = 'coh3-build-prefs';
 const PREFS_VERSION = 2;
-const defaultPrefs = { language: 'en-US', voices: {}, volume: 100, lead: 10, author: '', mode: '', faction: '', battlegroup: '', vs: '', sort: 'top',
+const defaultPrefs = { language: voiceOf(uiLanguage), voices: {}, volume: 100, lead: 10, author: '', mode: '', faction: '', battlegroup: '', vs: '', sort: 'top',
   patch: '', map: '', q: '', scope: 'all' };
 function storedPrefs() {
   const saved = store.get(PREFS_KEY, {});
@@ -92,16 +97,20 @@ function fillVoiceSelect(select, hint, language, voiceName) {
   const voices = voicesFor(language);
   if (voiceName && !voices.some(v => v.name === voiceName)) voiceName = '';
   select.replaceChildren(
-    h('option', { value: '', selected: !voiceName }, voices[0] ? `Best: ${voices[0].name}` : 'Browser default'),
+    h('option', { value: '', selected: !voiceName }, voices[0] ? t('Best: {name}', { name: voices[0].name }) : t('Browser default')),
     ...voices.map(v => h('option', { value: v.name, selected: v.name === voiceName }, v.name)));
   // Only neural voices (Edge's "Natural") and Google's (Chrome) sound natural; the Windows desktop ones are robotic.
-  if (hint) hint.textContent = voices.some(v => /natural|online|neural|google/i.test(v.name)) ? ''
-    : 'For a more natural voice, open this page in Microsoft Edge (its “Natural” voices) or Google Chrome.';
+  // A language without any voice in this browser (common for Korean or Japanese on a desktop) would say nothing.
+  if (hint) hint.textContent = voices.length === 0
+    ? t('This browser has no voice for this language. Add one in your system’s speech settings, or open this page in Microsoft Edge or Google Chrome.')
+    : voices.some(v => /natural|online|neural|google/i.test(v.name)) ? ''
+    : t('For a more natural voice, open this page in Microsoft Edge (its “Natural” voices) or Google Chrome.');
   return voiceName;
 }
 
-const languageOptions = language => [['en-US', 'English'], ['pt-BR', 'Português']]
-  .map(([value, label]) => h('option', { value, selected: value === language }, label));
+// Each language in its own name; the value is the voice language (a saved "en-US" or "pt-BR" still matches).
+const languageOptions = language => LANGUAGES
+  .map(l => h('option', { value: l.voice, selected: l.voice === language, lang: l.html }, l.name));
 
 /** The open build page's hook: the header panel changed the language, voice or volume. */
 let onVoicePrefs = null;
@@ -111,7 +120,7 @@ let voicePanel = null;
 function renderVoicePanel() {
   const settings = voiceSettings();
   const changed = () => { onVoicePrefs?.(); };
-  const voiceSelect = h('select', { 'aria-label': 'Voice', onchange: e => {
+  const voiceSelect = h('select', { 'aria-label': t('Voice'), onchange: e => {
     savePrefs({ voices: { ...prefs().voices, [settings.language]: e.target.value } });
     changed();
   } });
@@ -119,23 +128,23 @@ function renderVoicePanel() {
   fillVoiceSelect(voiceSelect, hint, settings.language, settings.voiceName);
   const percent = h('span', { class: 'volume-value' }, `${Math.round(settings.volume * 100)}%`);
   voicePanel.replaceChildren(
-    h('div', { class: 'voice-panel-head' }, h('strong', {}, 'Check the alarm’s sound'),
-      h('button', { class: 'x', title: 'Close', 'aria-label': 'Close', onclick: closeVoicePanel }, '×')),
-    h('label', { class: 'field' }, 'Language', h('select', { onchange: e => { savePrefs({ language: e.target.value }); changed(); renderVoicePanel(); } },
+    h('div', { class: 'voice-panel-head' }, h('strong', {}, t('Check the alarm’s sound')),
+      h('button', { class: 'x', title: t('Close'), 'aria-label': t('Close'), onclick: closeVoicePanel }, '×')),
+    h('label', { class: 'field' }, t('Voice language'), h('select', { onchange: e => { savePrefs({ language: e.target.value }); changed(); renderVoicePanel(); } },
       languageOptions(settings.language))),
-    h('label', { class: 'field' }, 'Voice', voiceSelect), hint,
-    h('label', { class: 'field' }, h('span', {}, 'Volume ', percent),
-      h('input', { type: 'range', min: 0, max: 100, step: 5, value: Math.round(settings.volume * 100), 'aria-label': 'Volume',
+    h('label', { class: 'field' }, t('Voice'), voiceSelect), hint,
+    h('label', { class: 'field' }, h('span', {}, t('Volume'), ' ', percent),
+      h('input', { type: 'range', min: 0, max: 100, step: 5, value: Math.round(settings.volume * 100), 'aria-label': t('Volume'),
         oninput: e => { percent.textContent = `${e.target.value}%`; savePrefs({ volume: Number(e.target.value) }); changed(); } })),
-    h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: () => playSample(voiceSettings()) }, '▶ Play'),
-      h('span', { class: 'muted small' }, 'A sample warning and the two beeps.')));
+    h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: () => playSample(voiceSettings()) }, t('▶ Play')),
+      h('span', { class: 'muted small' }, t('A sample warning and the two beeps.'))));
 }
 
 const refillVoicePanel = () => { if (voicePanel) renderVoicePanel(); };
 
 function openVoicePanel() {
   const button = document.getElementById('voice-test');
-  voicePanel = h('div', { id: 'voice-panel', class: 'voice-panel', role: 'dialog', 'aria-label': 'Check the alarm’s sound' });
+  voicePanel = h('div', { id: 'voice-panel', class: 'voice-panel', role: 'dialog', 'aria-label': t('Check the alarm’s sound') });
   renderVoicePanel();
   button.after(voicePanel);
   button.setAttribute('aria-expanded', 'true');
@@ -211,7 +220,7 @@ addEventListener('beforeunload', e => {
 // ---------- leaving a running alarm ----------
 // A link inside the site (Builds, New build, the logo...) asks before stopping a running alarm, and so does the back
 // button. Asked on the click, so a "no" leaves the page and the history as they were.
-const LEAVE_ALARM = 'The alarm is running. Leave this page? The alarm will stop.';
+const LEAVE_ALARM = t('The alarm is running. Leave this page? The alarm will stop.');
 let shownHash = location.hash;
 let leaveConfirmed = false;
 document.addEventListener('click', e => {
@@ -258,7 +267,7 @@ async function getCatalog() {
       return catalog;
     } catch (error) {
       if (error.status !== 503) throw error;
-      app.replaceChildren(h('p', { class: 'muted' }, 'Loading unit data… (the first run downloads the game data, this can take a minute)'));
+      app.replaceChildren(h('p', { class: 'muted' }, t('Loading unit data… (the first run downloads the game data, this can take a minute)')));
       await new Promise(resolve => setTimeout(resolve, 3000));
     }
   }
@@ -275,8 +284,8 @@ function initials(name) {
 function iconFor(thing, faction, small = false) {
   const size = small ? ' small' : '';
   // "if" in a neutral dark color: a choice is not a problem (the warning orange read as one), it depends on the opponent.
-  if (thing.kind === 'choice') return h('span', { class: 'icon choice' + size, title: 'Choice: depends on what the opponent does' }, 'if');
-  if (thing.kind === 'note') return h('span', { class: 'icon note' + size, title: 'Text step' }, '✎');
+  if (thing.kind === 'choice') return h('span', { class: 'icon choice' + size, title: t('Choice: depends on what the opponent does') }, 'if');
+  if (thing.kind === 'note') return h('span', { class: 'icon note' + size, title: t('Text step') }, '✎');
   const unit = thing.kind === 'building' || thing.kind === 'upgrade' ? null : unitOf(faction, thing.name);
   const badge = () => thing.kind === 'building' ? h('span', { class: 'icon building' + size, title: thing.name }, '⌂')
     : thing.kind === 'upgrade' ? h('span', { class: 'icon upgrade' + size, title: thing.name }, '▲')
@@ -315,24 +324,24 @@ const unknownSteps = build => new Set(build.steps.map((s, i) => isKnown(s, build
 /** "⚠ 2 steps without an identified unit", or nothing when every step is known. */
 function incompleteWarning(count) {
   if (count === 0) return null;
-  return h('div', { class: 'incomplete', title: 'These steps name a unit, building or upgrade the current game data does not have for this faction or battlegroup (a patch may have renamed it).' },
-    `⚠ ${count} step${count === 1 ? '' : 's'} without an identified unit`);
+  return h('div', { class: 'incomplete', title: t('These steps name a unit, building or upgrade the current game data does not have for this faction or battlegroup (a patch may have renamed it).') },
+    '⚠ ' + tn(count, '{n} step without an identified unit', '{n} steps without an identified unit'));
 }
 
-function signalText(id) { return (catalog?.signals?.[id] ?? [id])[0]; }
+function signalText(id) { return t((catalog?.signals?.[id] ?? [id])[0]); }
 
 function thingLabel(thing) {
   if (thing.kind === 'note') return `“${thing.name}”`;
-  if (thing.kind === 'building') return `Build ${thing.name}`;
-  if (thing.kind === 'upgrade' && thing.squad) return `Equip ${thing.squad} with ${thing.name}`;
-  if (thing.kind === 'upgrade') return `Research ${thing.name}`;
+  if (thing.kind === 'building') return t('Build {name}', { name: thing.name });
+  if (thing.kind === 'upgrade' && thing.squad) return t('Equip {squad} with {name}', { squad: thing.squad, name: thing.name });
+  if (thing.kind === 'upgrade') return t('Research {name}', { name: thing.name });
   return (thing.quantity ?? 1) > 1 ? `${thing.quantity}× ${thing.name}` : thing.name;
 }
 
 function stepLabel(step) {
   if (step.kind !== 'choice') return thingLabel(step);
-  return 'Choose: ' + step.options.map(o =>
-    `${o.vsFaction ? `vs ${FACTION_LABEL[o.vsFaction] ?? o.vsFaction}, ` : ''}${signalText(o.if)} → ${thingLabel(o)}`).join('; ');
+  return t('Choose:') + ' ' + step.options.map(o =>
+    `${o.vsFaction ? `${t('vs {faction}', { faction: FACTION_LABEL[o.vsFaction] ?? o.vsFaction })}, ` : ''}${signalText(o.if)} → ${thingLabel(o)}`).join('; ');
 }
 
 const tag = (text, cls = '', title = null) => h('span', { class: 'tag' + (cls ? ' ' + cls : ''), title }, text);
@@ -357,47 +366,50 @@ const isOutdated = build => { const ref = site.balancePatch ?? site.currentPatch
 function patchTag(build) {
   if (!build.patch) return null;
   return isOutdated(build)
-    ? tag(`${build.patch} · possibly outdated`, 'outdated', 'Made for an older patch: a balance change may have changed this build.')
-    : tag(build.patch, 'patch', `Made for patch ${build.patch}`);
+    ? tag(`${build.patch} · ${t('possibly outdated')}`, 'outdated', t('Made for an older patch: a balance change may have changed this build.'))
+    : tag(build.patch, 'patch', t('Made for patch {patch}', { patch: build.patch }));
 }
 
 /** Base builds: made by the site from public top-player replays (alarm-builds/). */
 const officialBadge = build => build.isBase
-  ? h('span', { class: 'badge-base', title: 'Made by coh3builds from public top-player replays and kept up to date with patches.' }, 'Official')
+  ? h('span', { class: 'badge-base', title: t('Made by coh3builds from public top-player replays and kept up to date with patches.') }, t('Official'))
   : null;
 
+// Stored in the build as written here (English); shown translated (sourceLabel).
 const SOURCE_REPLAY = 'Imported from a replay';
+const sourceLabel = source => source === SOURCE_REPLAY ? t(SOURCE_REPLAY)
+  : /^From /.test(source) ? t('From {name}', { name: source.slice(5) }) : source;
 
 /** Where a build comes from: its source when it has one, and "by <nickname>" (to the profile) for an account's build. */
 function byline(build, linked = true) {
   const author = build.ownerUsername && linked ? h('a', { href: `#/u/${encodeURIComponent(build.ownerUsername)}` }, build.author) : build.author;
-  if (!build.source) return ['by ', author];
-  return [h('span', { class: 'source' }, build.source), build.ownerUsername ? [' · by ', author] : null];
+  if (!build.source) return [t('by'), ' ', author];
+  return [h('span', { class: 'source' }, sourceLabel(build.source)), build.ownerUsername ? [' · ', t('by'), ' ', author] : null];
 }
 
 /** "▶ used 12×": how many players started its alarm (once a day each); nothing at 0. */
 const usesText = build => build.uses > 0
-  ? h('span', { class: 'uses', title: 'How many times players started this build’s alarm (once a day each)' }, ` · ▶ used ${build.uses}×`)
+  ? h('span', { class: 'uses', title: t('How many times players started this build’s alarm (once a day each)') }, ` · ▶ ${t('used {n}×', { n: build.uses })}`)
   : null;
 
 /** Small chips with what a build is for (mode, faction, battlegroup, opponent), so the title only names the strategy. */
 function buildTags(build) {
   return h('div', { class: 'tags' },
-    tag(build.mode ?? 'any mode', build.mode ? 'mode' : 'any', build.mode ? `Made for ${build.mode}` : 'For any mode'),
+    tag(build.mode ?? t('any mode'), build.mode ? 'mode' : 'any', build.mode ? t('Made for {what}', { what: build.mode }) : t('For any mode')),
     tag(FACTION_LABEL[build.faction] ?? build.faction, 'faction'),
-    tag(build.battlegroup ?? 'any battlegroup', build.battlegroup ? '' : 'any'),
-    tag(build.vsFaction ? `vs ${FACTION_LABEL[build.vsFaction] ?? build.vsFaction}` : 'vs any', build.vsFaction ? '' : 'any'),
+    tag(build.battlegroup ?? t('any battlegroup'), build.battlegroup ? '' : 'any'),
+    tag(build.vsFaction ? t('vs {faction}', { faction: FACTION_LABEL[build.vsFaction] ?? build.vsFaction }) : t('vs any'), build.vsFaction ? '' : 'any'),
     patchTag(build),
-    build.map ? tag(mapName(build.map), 'map', `Made for ${build.map}`) : null,
-    build.loop ? tag(`↻ loop from ${clock(build.loop.from)}`, 'any', loopText(build.loop)) : null);
+    build.map ? tag(mapName(build.map), 'map', t('Made for {what}', { what: build.map })) : null,
+    build.loop ? tag(`↻ ${t('loop from {time}', { time: clock(build.loop.from) })}`, 'any', loopText(build.loop)) : null);
 }
 
 /** "From 20:00, the steps marked ↻ repeat every 3:00 until 60:00 or Stop." */
 function loopText(loop) {
-  return `From ${clock(loop.from)}, the steps marked ↻ repeat every ${clock(loop.every)} until 60:00 or Stop.`;
+  return t('From {from}, the steps marked ↻ repeat every {every} until 60:00 or Stop.', { from: clock(loop.from), every: clock(loop.every) });
 }
 
-function factionSelect(value, onChange, { allowAny = false, anyLabel = 'Any' } = {}) {
+function factionSelect(value, onChange, { allowAny = false, anyLabel = t('Any') } = {}) {
   return h('select', { onchange: e => onChange(e.target.value) },
     allowAny ? h('option', { value: '' }, anyLabel) : null,
     FACTIONS.map(([id, label]) => h('option', { value: id, selected: id === value }, label)));
@@ -406,7 +418,7 @@ function factionSelect(value, onChange, { allowAny = false, anyLabel = 'Any' } =
 function battlegroupSelect(faction, value, onChange) {
   const groups = factionData(faction)?.battlegroups ?? [];
   return h('select', { onchange: e => onChange(e.target.value), disabled: !faction },
-    h('option', { value: '' }, 'Any / none'),
+    h('option', { value: '' }, t('Any / none')),
     groups.map(b => h('option', { value: b.name, selected: b.name === value }, b.name)));
 }
 
@@ -415,21 +427,21 @@ const onPhone = () => matchMedia('(pointer: coarse)').matches && Math.min(screen
 
 function phoneTip() {
   if (onPhone())
-    return 'wakeLock' in navigator ? h('p', { class: 'muted small' }, 'Your screen stays on while the alarm runs.') : null;
+    return 'wakeLock' in navigator ? h('p', { class: 'muted small' }, t('Your screen stays on while the alarm runs.')) : null;
   // The address to open on the phone, ready to select and copy (the clipboard is not always allowed).
-  const address = h('input', { type: 'text', readonly: true, value: location.href, 'aria-label': 'Address of this build',
+  const address = h('input', { type: 'text', readonly: true, value: location.href, 'aria-label': t('Address of this build'),
     onfocus: e => e.target.select() });
   const copy = h('button', { class: 'btn small', onclick: async () => {
     try {
       await navigator.clipboard.writeText(location.href);
-      copy.textContent = 'Copied';
+      copy.textContent = t('Copied');
     } catch {
       address.focus();
     }
-  } }, 'Copy link');
+  } }, t('Copy link'));
   return h('div', { class: 'phone-tip' },
-    h('strong', {}, '📱 Best on your phone'),
-    h('p', {}, 'Open this build on your phone and keep it next to you: the game keeps the whole screen, the phone reads the steps aloud, and its screen stays on while the alarm runs.'),
+    h('strong', {}, t('📱 Best on your phone')),
+    h('p', {}, t('Open this build on your phone and keep it next to you: the game keeps the whole screen, the phone reads the steps aloud, and its screen stays on while the alarm runs.')),
     h('div', { class: 'row' }, address, copy));
 }
 
@@ -458,8 +470,8 @@ async function listPage() {
 
   // One input for the whole page, so typing never loses focus when the bar is drawn again.
   let searchTimer = 0;
-  const search = h('input', { type: 'search', class: 'search', value: filters.q, placeholder: 'Search title, author, units, notes…',
-    'aria-label': 'Search builds', oninput: e => {
+  const search = h('input', { type: 'search', class: 'search', value: filters.q, placeholder: t('Search title, author, units, notes…'),
+    'aria-label': t('Search builds'), oninput: e => {
       filters.q = e.target.value;
       clearTimeout(searchTimer);
       searchTimer = setTimeout(show, 150);
@@ -486,10 +498,10 @@ async function listPage() {
     const builds = sortBuilds(loaded.filter(b => matchesFilters(b, filters)), filters.sort);
     // The most liked of this list stand out, whichever order it is shown in.
     const top = new Set([...builds].filter(b => b.likes > 0).sort((a, b) => b.likes - a.likes).slice(0, TOP_HIGHLIGHT).map(b => b.id));
-    count.textContent = loaded.length ? `${builds.length} of ${loaded.length}` : '';
-    const empty = me && filters.scope === 'saved' && loaded.length === 0 ? ['Press ☆ Save on a build to keep it here.']
-      : me && filters.scope === 'mine' && loaded.length === 0 ? ['You have not published a build yet. ', h('a', { href: '#/new' }, 'Create one'), '.']
-      : ['No builds for these filters yet. ', h('a', { href: '#/new' }, 'Create one'), '.'];
+    count.textContent = loaded.length ? t('{shown} of {total}', { shown: builds.length, total: loaded.length }) : '';
+    const empty = me && filters.scope === 'saved' && loaded.length === 0 ? [t('Press ☆ Save on a build to keep it here.')]
+      : me && filters.scope === 'mine' && loaded.length === 0 ? [t('You have not published a build yet.'), ' ', h('a', { href: '#/new' }, t('Create one'))]
+      : [t('No builds for these filters yet.'), ' ', h('a', { href: '#/new' }, t('Create one'))];
     results.replaceChildren(...(builds.length === 0 ? [h('p', { class: 'muted' }, empty)] : builds.map(b => card(b, top.has(b.id)))));
   }
 
@@ -508,26 +520,26 @@ async function listPage() {
     filterBar.replaceChildren(
       // The mode first and biggest: a 1v1 build rarely works in a 4v4. A build for any mode shows under every mode.
       h('div', { class: 'filter-main' },
-        h('label', { class: 'field mode-filter' }, 'Mode', chips([['', 'Any'], ...MODES.map(m => [m, m])], filters.mode, change('mode'))),
-        h('label', { class: 'field search-field' }, h('span', {}, 'Search ', count), search),
-        me ? h('label', { class: 'field' }, 'Show', chips([['all', 'All builds'], ['mine', 'My builds'], ['saved', 'Saved']], filters.scope, change('scope'))) : null),
+        h('label', { class: 'field mode-filter' }, t('Mode'), chips([['', t('Any')], ...MODES.map(m => [m, m])], filters.mode, change('mode'))),
+        h('label', { class: 'field search-field' }, h('span', {}, t('Search'), ' ', count), search),
+        me ? h('label', { class: 'field' }, t('Show'), chips([['all', t('All builds')], ['mine', t('My builds')], ['saved', t('Saved')]], filters.scope, change('scope'))) : null),
       h('div', { class: 'filter-rest' },
-        h('label', { class: 'field' }, 'Your faction', chips([['', 'All'], ...FACTIONS], filters.faction ?? '', change('faction'))),
-        h('label', { class: 'field' }, 'Battlegroup', battlegroupSelect(filters.faction, filters.battlegroup, change('battlegroup'))),
-        h('label', { class: 'field' }, 'Opponent', factionSelect(filters.vs, change('vs'), { allowAny: true })),
-        h('label', { class: 'field' }, 'Patch', h('select', { onchange: e => change('patch', false)(e.target.value) },
-          h('option', { value: '' }, 'Any'),
-          patches.map(v => h('option', { value: v, selected: v === filters.patch }, v === site.currentPatch ? `${v} (current)` : v)))),
+        h('label', { class: 'field' }, t('Your faction'), chips([['', t('All')], ...FACTIONS], filters.faction ?? '', change('faction'))),
+        h('label', { class: 'field' }, t('Battlegroup'), battlegroupSelect(filters.faction, filters.battlegroup, change('battlegroup'))),
+        h('label', { class: 'field' }, t('Opponent'), factionSelect(filters.vs, change('vs'), { allowAny: true })),
+        h('label', { class: 'field' }, t('Patch'), h('select', { onchange: e => change('patch', false)(e.target.value) },
+          h('option', { value: '' }, t('Any')),
+          patches.map(v => h('option', { value: v, selected: v === filters.patch }, v === site.currentPatch ? t('{patch} (current)', { patch: v }) : v)))),
         // Only when some build names a map: a list with "Any" alone says nothing.
-        maps.length ? h('label', { class: 'field' }, 'Map', h('select', { onchange: e => change('map', false)(e.target.value) },
-          h('option', { value: '' }, 'Any'),
+        maps.length ? h('label', { class: 'field' }, t('Map'), h('select', { onchange: e => change('map', false)(e.target.value) },
+          h('option', { value: '' }, t('Any')),
           maps.map(v => h('option', { value: v, selected: v === filters.map }, mapName(v))))) : null,
-        h('label', { class: 'field' }, 'Order', chips([['top', 'Most liked'], ['used', 'Most used'], ['new', 'Newest']], filters.sort, change('sort')))));
+        h('label', { class: 'field' }, t('Order'), chips([['top', t('Most liked')], ['used', t('Most used')], ['new', t('Newest')]], filters.sort, change('sort')))));
   }
 
   renderFilters();
-  render(showFlash(), h('h1', {}, 'Build orders'),
-    h('p', { class: 'muted' }, 'Pick a build and press Start when the match begins: the page reads each step aloud a few seconds early.'),
+  render(showFlash(), h('h1', {}, t('Build orders')),
+    h('p', { class: 'muted' }, t('Pick a build and press Start when the match begins: the page reads each step aloud a few seconds early.')),
     filterBar, results);
   await load();
 }
@@ -560,8 +572,8 @@ function card(build, isTop = false) {
   return h('div', { class: 'card' + (isTop ? ' most-liked' : '') },
     h('div', { class: 'card-head' },
       h('div', { class: 'title' }, h('a', { class: 'card-link', href: `#/b/${build.id}` }, build.title), officialBadge(build)),
-      isTop ? h('span', { class: 'badge-top' }, '★ Top') : null,
-      h('span', { class: 'likes' + (build.likes > 0 ? ' some' : ''), title: `${build.likes} like${build.likes === 1 ? '' : 's'}` }, `♥ ${build.likes}`)),
+      isTop ? h('span', { class: 'badge-top' }, t('★ Top')) : null,
+      h('span', { class: 'likes' + (build.likes > 0 ? ' some' : ''), title: tn(build.likes, '{n} like', '{n} likes') }, `♥ ${build.likes}`)),
     buildTags(build),
     h('div', { class: 'meta' }, byline(build), usesText(build)),
     incompleteWarning(unknownSteps(build).size),
@@ -582,7 +594,7 @@ async function buildPage(id) {
     opponent: build.vsFaction ?? '', follow: p.follow ?? true };
 
   const clockEl = h('div', { class: 'clock' }, '0:00');
-  const nextEl = h('div', { class: 'next-line muted' }, 'Press Start when the match begins.');
+  const nextEl = h('div', { class: 'next-line muted' }, t('Press Start when the match begins.'));
   const delayEl = h('div', { class: 'delay' });
   const stepsEl = h('ol', { class: 'steps' });
   // The first Start of this page load tells the site the build was used (it counts once a day per visitor).
@@ -599,7 +611,7 @@ async function buildPage(id) {
     }
     if (alarm.running) alarm.stop(); else alarm.start();
     keepScreenOn(alarm.running);
-  } }, 'Start');
+  } }, t('Start'));
   let rows = [];
   let followed = null; // the row the page last scrolled to
 
@@ -624,8 +636,8 @@ async function buildPage(id) {
       step,
       el: h('li', { class: 'step' + (inLoop(step) ? ' in-loop' : '') + (unknown.has(step.src) ? ' unknown' : '') },
         h('span', { class: 'time' }, clock(step.at)), iconFor(step, build.faction), h('span', {}, stepLabel(step)),
-        unknown.has(step.src) ? h('span', { class: 'unknown-mark', title: 'Not in the current game data for this faction or battlegroup' }, '⚠') : null,
-        inLoop(step) ? h('span', { class: 'loop-mark', title: 'Repeats in the loop' }, '↻') : null),
+        unknown.has(step.src) ? h('span', { class: 'unknown-mark', title: t('Not in the current game data for this faction or battlegroup') }, '⚠') : null,
+        inLoop(step) ? h('span', { class: 'loop-mark', title: t('Repeats in the loop') }, '↻') : null),
     }));
     stepsEl.replaceChildren(...rows.map(r => r.el));
     update();
@@ -634,7 +646,7 @@ async function buildPage(id) {
   function update() {
     const elapsed = alarm.elapsed();
     clockEl.textContent = clock(elapsed);
-    startBtn.textContent = alarm.running ? 'Stop' : 'Start';
+    startBtn.textContent = alarm.running ? t('Stop') : t('Start');
     const next = alarm.running ? alarm.nextIndex() : -1;
     const nextStep = next >= 0 ? alarm.steps[next] : null;
     // The round being played: the next step's, or the last one once everything is due.
@@ -647,10 +659,10 @@ async function buildPage(id) {
     });
     followNext();
     if (nextStep) {
-      nextEl.textContent = `Next at ${clock(nextStep.at)}${nextStep.round > 0 ? ` (loop, round ${nextStep.round + 1})` : ''}: ${stepLabel(nextStep)}`;
-    } else if (alarm.running) nextEl.textContent = 'Last step done.';
+      nextEl.textContent = `${t('Next at {time}', { time: clock(nextStep.at) })}${nextStep.round > 0 ? ` (${t('loop, round {n}', { n: nextStep.round + 1 })})` : ''}: ${stepLabel(nextStep)}`;
+    } else if (alarm.running) nextEl.textContent = t('Last step done.');
     const stats = alarm.delayStats();
-    delayEl.textContent = stats ? `Timer delay over ${stats.count} warnings: avg ${Math.round(stats.avg)} ms, max ${Math.round(stats.max)} ms` : '';
+    delayEl.textContent = stats ? t('Timer delay over {count} warnings: avg {avg} ms, max {max} ms', { count: stats.count, avg: Math.round(stats.avg), max: Math.round(stats.max) }) : '';
   }
 
   // Keeps the next step in the middle of the screen while the alarm plays, unless the visitor scrolled in the last 8 s.
@@ -664,11 +676,11 @@ async function buildPage(id) {
     row.scrollIntoView({ block: 'center', behavior: smooth ? 'smooth' : 'auto' });
   }
 
-  const shiftBtn = seconds => h('button', { class: 'btn', title: seconds > 0 ? 'The game is ahead' : 'The game is behind', onclick: () => alarm.shift(seconds) },
+  const shiftBtn = seconds => h('button', { class: 'btn', title: seconds > 0 ? t('The game is ahead') : t('The game is behind'), onclick: () => alarm.shift(seconds) },
     seconds > 0 ? `+${seconds} s` : `−${-seconds} s`);
 
   // The voices load asynchronously, so the list is filled again when they arrive.
-  const voiceSelect = h('select', { 'aria-label': 'Voice', onchange: e => {
+  const voiceSelect = h('select', { 'aria-label': t('Voice'), onchange: e => {
     settings.voiceName = e.target.value;
     savePrefs({ voices: { ...prefs().voices, [settings.language]: settings.voiceName } });
     refillVoicePanel();
@@ -697,20 +709,20 @@ async function buildPage(id) {
   const player = h('aside', { class: 'player' },
     clockEl, nextEl,
     h('div', { class: 'row', style: null }, startBtn, h('span', { class: 'spacer' }), shiftBtn(-5), shiftBtn(5)),
-    h('label', { class: 'field' }, 'Opponent (settles faction-only choices)',
-      factionSelect(settings.opponent, v => { settings.opponent = v; setupAlarm(); }, { allowAny: true, anyLabel: 'Unknown' })),
+    h('label', { class: 'field' }, t('Opponent (settles faction-only choices)'),
+      factionSelect(settings.opponent, v => { settings.opponent = v; setupAlarm(); }, { allowAny: true, anyLabel: t('Unknown') })),
     h('div', { class: 'row' },
-      h('label', { class: 'field' }, 'Language', languageSelect),
-      h('label', { class: 'field' }, 'Warn ahead', h('select', { onchange: e => { settings.lead = Number(e.target.value); savePrefs({ lead: settings.lead }); setupAlarm(); } },
+      h('label', { class: 'field' }, t('Voice language'), languageSelect),
+      h('label', { class: 'field' }, t('Warn ahead'), h('select', { onchange: e => { settings.lead = Number(e.target.value); savePrefs({ lead: settings.lead }); setupAlarm(); } },
         [5, 10, 15].map(s => h('option', { value: s, selected: s === settings.lead }, `${s} s`)))),
-      h('button', { class: 'btn', title: 'A sample warning and the two beeps (volume: 🔊 in the header)', onclick: () => playSample(settings) }, 'Test voice')),
-    h('label', { class: 'field' }, 'Voice', voiceSelect), voiceHint,
+      h('button', { class: 'btn', title: t('A sample warning and the two beeps (volume: 🔊 in the header)'), onclick: () => playSample(settings) }, t('Test voice'))),
+    h('label', { class: 'field' }, t('Voice'), voiceSelect), voiceHint,
     h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: settings.follow, onchange: e => {
       settings.follow = e.target.checked;
       savePrefs({ follow: settings.follow });
       followed = null;
       update();
-    } }), 'Scroll to the next step'),
+    } }), t('Scroll to the next step')),
     delayEl,
     onPhone() ? phoneTip() : null);
 
@@ -729,9 +741,9 @@ async function buildPage(id) {
     }
   } });
   function showLike() {
-    likeBtn.textContent = `${likeState.liked ? '♥ Liked' : '♡ Like'} · ${likeState.likes}`;
+    likeBtn.textContent = `${likeState.liked ? t('♥ Liked') : t('♡ Like')} · ${likeState.likes}`;
     likeBtn.classList.toggle('on', likeState.liked);
-    likeBtn.title = likeState.liked ? 'Click to take your like back' : 'Like this build: the most liked are shown first';
+    likeBtn.title = likeState.liked ? t('Click to take your like back') : t('Like this build: the most liked are shown first');
   }
   showLike();
   api(`/api/builds/${build.id}/like`, { headers: { 'X-Visitor': visitorId() } })
@@ -754,9 +766,9 @@ async function buildPage(id) {
     }
   } });
   function showSave() {
-    saveBtn.textContent = saveState.saved ? '★ Saved' : '☆ Save';
+    saveBtn.textContent = saveState.saved ? t('★ Saved') : t('☆ Save');
     saveBtn.classList.toggle('on', saveState.saved);
-    saveBtn.title = me ? (saveState.saved ? 'In your profile. Click to remove it.' : 'Keep this build in your profile') : 'Log in to keep builds in your profile';
+    saveBtn.title = me ? (saveState.saved ? t('In your profile. Click to remove it.') : t('Keep this build in your profile')) : t('Log in to keep builds in your profile');
   }
   showSave();
   if (me) api(`/api/builds/${build.id}/save`).then(state => { Object.assign(saveState, state); showSave(); }).catch(() => {});
@@ -766,20 +778,20 @@ async function buildPage(id) {
   const actions = h('div', { class: 'row' },
     likeBtn,
     saveBtn,
-    h('a', { class: 'btn', href: `#/new?from=${build.id}` }, 'Customize'),
-    canEdit ? h('a', { class: 'btn', href: `#/edit/${build.id}` }, 'Edit') : null,
+    h('a', { class: 'btn', href: `#/new?from=${build.id}` }, t('Customize')),
+    canEdit ? h('a', { class: 'btn', href: `#/edit/${build.id}` }, t('Edit')) : null,
     canEdit ? h('button', { class: 'btn danger', onclick: async () => {
-      if (!confirm('Delete this build for everyone? This cannot be undone.')) return;
+      if (!confirm(t('Delete this build for everyone? This cannot be undone.'))) return;
       await api(`/api/builds/${build.id}`, { method: 'DELETE', headers: token && !build.ownerUsername ? { 'X-Edit-Token': token } : {} });
       location.hash = '#/';
-    } }, 'Delete') : null,
+    } }, t('Delete')) : null,
     h('span', { class: 'spacer' }),
     build.isBase ? null : h('button', { class: 'btn', onclick: async e => {
-      if (!confirm('Report this build as spam or offensive? After a few reports it is hidden.')) return;
+      if (!confirm(t('Report this build as spam or offensive? After a few reports it is hidden.'))) return;
       await api(`/api/builds/${build.id}/report`, { method: 'POST' });
-      e.target.textContent = 'Reported';
+      e.target.textContent = t('Reported');
       e.target.disabled = true;
-    } }, 'Report'));
+    } }, t('Report')));
 
   render(showFlash(),
     h('h1', {}, build.title, officialBadge(build)),
@@ -788,7 +800,7 @@ async function buildPage(id) {
     build.notes ? h('p', {}, build.notes) : null,
     actions,
     onPhone() ? null : phoneTip(),
-    h('div', { class: 'build-layout' }, h('div', {}, h('h2', {}, 'Steps (one line per unit)'), incompleteWarning(unknownSteps(build).size), stepsEl,
+    h('div', { class: 'build-layout' }, h('div', {}, h('h2', {}, t('Steps (one line per unit)')), incompleteWarning(unknownSteps(build).size), stepsEl,
       build.loop ? h('p', { class: 'loop-note' }, '↻ ', loopText(build.loop)) : null), player));
   setupAlarm();
 }
@@ -798,7 +810,7 @@ async function editorPage({ id, from }) {
   const p = prefs();
   // Publishing (a new build or a copy) needs an account; the draft waits in this browser meanwhile.
   if (!id && !me) {
-    flash = h('div', { class: 'notice' }, 'Log in or create an account to publish builds.');
+    flash = h('div', { class: 'notice' }, t('Log in or create an account to publish builds.'));
     location.hash = `#/login?next=${encodeURIComponent(location.hash)}`;
     return;
   }
@@ -806,12 +818,12 @@ async function editorPage({ id, from }) {
   const source = id || from ? await api(`/api/builds/${encodeURIComponent(id ?? from)}`) : null;
   // An owned build changes only for its account; one from before accounts, only in the browser holding its token.
   if (id && !(isMine(source) || (!source.ownerUsername && token))) {
-    render(h('p', { class: 'error' }, 'Only the author of this build can change it. ', h('a', { href: `#/new?from=${id}` }, 'Customize a copy instead'), '.'));
+    render(h('p', { class: 'error' }, t('Only the author of this build can change it.'), ' ', h('a', { href: `#/new?from=${id}` }, t('Customize a copy instead')), '.'));
     return;
   }
   const byAccount = !id || !!source.ownerUsername;
   const draft = source
-    ? { title: id ? source.title : `${source.title} (custom)`.slice(0, 80), author: id ? source.author : p.author, mode: source.mode ?? '', faction: source.faction,
+    ? { title: id ? source.title : t('{title} (custom)', { title: source.title }).slice(0, 80), author: id ? source.author : p.author, mode: source.mode ?? '', faction: source.faction,
         battlegroup: source.battlegroup ?? '', vsFaction: source.vsFaction ?? '', patch: source.patch ?? '', source: source.source ?? '', map: source.map ?? '', notes: source.notes ?? '', steps: structuredClone(source.steps),
         loop: source.loop ? { ...source.loop } : null }
     : { title: '', author: p.author, mode: MODES.includes(p.mode) ? p.mode : '', faction: p.faction || 'British', battlegroup: p.battlegroup || '', vsFaction: '', patch: site.currentPatch ?? '', source: '', map: '', notes: '', steps: [], loop: null };
@@ -869,34 +881,34 @@ async function editorPage({ id, from }) {
     const squads = [...new Set([...draft.steps.filter(s => s.kind === 'unit').map(s => s.name), option.squad].filter(Boolean))]
       .map(name => unitOf(draft.faction, name)).filter(u => u?.upgrades.length);
     const list = [
-      opt(value('note', ''), '✎ Write a text…'),
-      h('optgroup', { label: 'Units' }, availableUnits().map(u => opt(value('unit', u.name), u.name))),
-      h('optgroup', { label: 'Buildings' }, (data?.buildings ?? []).map(b => opt(value('building', b), `Build ${b}`))),
-      h('optgroup', { label: 'Global upgrades' }, (data?.upgrades ?? []).map(u => opt(value('upgrade', u.name), `Research ${u.name}`))),
-      squads.map(unit => h('optgroup', { label: `Upgrades for ${unit.name}` },
-        unit.upgrades.map(name => opt(value('upgrade', name, unit.name), `${name} on ${unit.name}`)))),
+      opt(value('note', ''), t('✎ Write a text…')),
+      h('optgroup', { label: t('Units') }, availableUnits().map(u => opt(value('unit', u.name), u.name))),
+      h('optgroup', { label: t('Buildings') }, (data?.buildings ?? []).map(b => opt(value('building', b), t('Build {name}', { name: b })))),
+      h('optgroup', { label: t('Global upgrades') }, (data?.upgrades ?? []).map(u => opt(value('upgrade', u.name), t('Research {name}', { name: u.name })))),
+      squads.map(unit => h('optgroup', { label: t('Upgrades for {unit}', { unit: unit.name }) },
+        unit.upgrades.map(name => opt(value('upgrade', name, unit.name), t('{upgrade} on {unit}', { upgrade: name, unit: unit.name }))))),
     ];
     // Something this faction/battlegroup does not have (after changing them): shown, not silently swapped.
-    return found ? list : [h('option', { value: current, selected: true }, `⚠ ${thingLabel(option)} (not available)`), ...list];
+    return found ? list : [h('option', { value: current, selected: true }, `⚠ ${t('{thing} (not available)', { thing: thingLabel(option) })}`), ...list];
   }
 
   /** A text step's words, plus the optional Portuguese version the Portuguese voice says instead. */
   function noteInputs(thing) {
     return h('div', { class: 'note-inputs' },
-      h('input', { type: 'text', class: 'note-text', maxlength: MAX_NOTE, value: thing.name, placeholder: 'What the alarm says', 'aria-label': 'Text',
+      h('input', { type: 'text', class: 'note-text', maxlength: MAX_NOTE, value: thing.name, placeholder: t('What the alarm says'), 'aria-label': t('Text'),
         oninput: e => { thing.name = e.target.value; }, onchange: () => renderSteps() }),
       h('input', { type: 'text', class: 'note-text pt', maxlength: MAX_NOTE, value: thing.namePt ?? '', lang: 'pt-BR',
-        placeholder: 'Em português (optional, for the Portuguese voice)', 'aria-label': 'Text in Portuguese',
+        placeholder: t('Em português (optional, for the Portuguese voice)'), 'aria-label': t('Text in Portuguese'),
         oninput: e => { thing.namePt = e.target.value.trim() ? e.target.value : null; } }));
   }
 
   function optionRow(step, option) {
     const remove = () => { step.options.splice(step.options.indexOf(option), 1); renderSteps(); };
     return h('div', { class: 'option-row' + (option.if && isValid(option) ? '' : ' invalid') },
-      factionSelect(option.vsFaction ?? '', v => { option.vsFaction = v || null; renderSteps(); }, { allowAny: true, anyLabel: 'vs any' }),
-      h('select', { 'aria-label': 'Condition', onchange: e => { option.if = e.target.value; renderSteps(); } },
+      factionSelect(option.vsFaction ?? '', v => { option.vsFaction = v || null; renderSteps(); }, { allowAny: true, anyLabel: t('vs any') }),
+      h('select', { 'aria-label': t('Condition'), onchange: e => { option.if = e.target.value; renderSteps(); } },
         signalIds().map(id => h('option', { value: id, selected: id === option.if }, signalText(id)))),
-      h('select', { 'aria-label': 'What to do', onchange: e => {
+      h('select', { 'aria-label': t('What to do'), onchange: e => {
         const [kind, name, squad] = JSON.parse(e.target.value);
         const keepText = kind === 'note' && option.kind === 'note';
         Object.assign(option, { kind, name: keepText ? option.name : name, squad: squad ?? null, quantity: option.quantity || 1 });
@@ -905,10 +917,10 @@ async function editorPage({ id, from }) {
       option.kind === 'note'
         ? noteInputs(option)
         : option.kind === 'unit'
-          ? h('input', { class: 'qty', type: 'number', min: 1, max: 10, value: option.quantity ?? 1, 'aria-label': 'Quantity',
+          ? h('input', { class: 'qty', type: 'number', min: 1, max: 10, value: option.quantity ?? 1, 'aria-label': t('Quantity'),
               onchange: e => { option.quantity = Math.max(1, Math.min(10, Number(e.target.value) || 1)); renderSteps(); } })
           : h('span'),
-      step.options.length > 1 ? h('button', { class: 'x', title: 'Remove option', onclick: remove }, '×') : h('span'));
+      step.options.length > 1 ? h('button', { class: 'x', title: t('Remove option'), onclick: remove }, '×') : h('span'));
   }
 
   function choiceBox(step) {
@@ -918,7 +930,7 @@ async function editorPage({ id, from }) {
         ? h('button', { class: 'btn small', onclick: () => {
             step.options.push({ vsFaction: null, if: 'otherwise', kind: 'unit', name: availableUnits()[0]?.name ?? '', quantity: 1, squad: null });
             renderSteps();
-          } }, '+ Option')
+          } }, t('+ Option'))
         : null);
   }
 
@@ -952,11 +964,11 @@ async function editorPage({ id, from }) {
   function loopProblem() {
     const loop = draft.loop;
     if (!loop) return null;
-    if (loop.every < 30 || loop.every > 900) return 'The loop repeats every 0:30 to 15:00.';
+    if (loop.every < 30 || loop.every > 900) return t('The loop repeats every 0:30 to 15:00.');
     const body = draft.steps.filter(s => s.at >= loop.from);
-    if (body.length === 0) return `Add steps at or after ${clock(loop.from)}: those are the ones that repeat.`;
+    if (body.length === 0) return t('Add steps at or after {time}: those are the ones that repeat.', { time: clock(loop.from) });
     const last = body[body.length - 1].at;
-    if (last - loop.from >= loop.every) return `The repeated steps (${clock(loop.from)} to ${clock(last)}) must fit in one round of ${clock(loop.every)}.`;
+    if (last - loop.from >= loop.every) return t('The repeated steps ({from} to {to}) must fit in one round of {every}.', { from: clock(loop.from), to: clock(last), every: clock(loop.every) });
     return null;
   }
 
@@ -976,11 +988,11 @@ async function editorPage({ id, from }) {
           draft.loop = e.target.checked ? { from: LOOP_DEFAULT_FROM, every: LOOP_DEFAULT_EVERY } : null;
           renderSteps();
         } }),
-        ' Late-game loop: repeat the last steps until the match ends'),
-      loop ? h('div', { class: 'row' }, 'From', clockInput('from', 'Loop from'), 'every', clockInput('every', 'Loop every'),
-        h('span', { class: 'muted' }, `(${draft.steps.filter(looped).length} steps marked ↻)`)) : null,
+        ' ', t('Late-game loop: repeat the last steps until the match ends')),
+      loop ? h('div', { class: 'row' }, t('From'), clockInput('from', t('Loop from')), t('every'), clockInput('every', t('Loop every')),
+        h('span', { class: 'muted' }, `(${tn(draft.steps.filter(looped).length, '{n} step marked ↻', '{n} steps marked ↻')})`)) : null,
       loop ? h('p', { class: problem ? 'error' : 'muted' }, problem
-        ?? 'Example, from 20:00 every 3:00: a tank at 20:00, “spend munitions on upgrades” at 20:30, “check CP for a call-in” at 21:30. The alarm says them again each round.') : null,
+        ?? t('Example, from 20:00 every 3:00: a tank at 20:00, “spend munitions on upgrades” at 20:30, “check CP for a call-in” at 21:30. The alarm says them again each round.')) : null,
     ].filter(Boolean));
   }
 
@@ -988,10 +1000,10 @@ async function editorPage({ id, from }) {
     draft.steps.sort((a, b) => a.at - b.at);
     renderLoop();
     stepsEl.replaceChildren(...(draft.steps.length === 0
-      ? [h('p', { class: 'muted' }, 'Click units, buildings and upgrades on the right to add steps. Each time is when to order the first one.')]
+      ? [h('p', { class: 'muted' }, t('Click units, buildings and upgrades on the right to add steps. Each time is when to order the first one.'))]
       : draft.steps.map(step => h('div', { class: 'edit-step' + (isValid(step) ? '' : ' invalid') + (looped(step) ? ' in-loop' : ''),
-          title: isValid(step) ? (looped(step) ? 'Repeats in the late-game loop' : '') : 'Not available for this faction/battlegroup' },
-        h('input', { class: 'time', type: 'text', value: clock(step.at), 'aria-label': 'Time', onchange: e => {
+          title: isValid(step) ? (looped(step) ? t('Repeats in the late-game loop') : '') : t('Not available for this faction/battlegroup') },
+        h('input', { class: 'time', type: 'text', value: clock(step.at), 'aria-label': t('Time'), onchange: e => {
           const seconds = parseClock(e.target.value);
           if (seconds === null) { e.target.value = clock(step.at); return; }
           step.at = seconds;
@@ -1002,10 +1014,10 @@ async function editorPage({ id, from }) {
           ? noteInputs(step)
           : h('span', {}, stepLabel(step)),
         step.kind === 'unit'
-          ? h('input', { class: 'qty', type: 'number', min: 1, max: 10, value: step.quantity ?? 1, 'aria-label': 'Quantity',
+          ? h('input', { class: 'qty', type: 'number', min: 1, max: 10, value: step.quantity ?? 1, 'aria-label': t('Quantity'),
               onchange: e => { step.quantity = Math.max(1, Math.min(10, Number(e.target.value) || 1)); e.target.value = step.quantity; } })
           : h('span'),
-        h('button', { class: 'x', title: 'Remove', onclick: () => { draft.steps.splice(draft.steps.indexOf(step), 1); renderSteps(); renderPalette(); } }, '×'),
+        h('button', { class: 'x', title: t('Remove'), onclick: () => { draft.steps.splice(draft.steps.indexOf(step), 1); renderSteps(); renderPalette(); } }, '×'),
         step.kind === 'choice' ? choiceBox(step) : null))));
   }
 
@@ -1017,10 +1029,10 @@ async function editorPage({ id, from }) {
 
   function renderPalette() {
     const data = factionData(draft.faction);
-    const tabs = h('div', { class: 'tabs' }, [['units', 'Units'], ['buildings', 'Buildings'], ['upgrades', 'Upgrades'], ['more', 'Text & choices']].map(([key, label]) =>
+    const tabs = h('div', { class: 'tabs' }, [['units', t('Units')], ['buildings', t('Buildings')], ['upgrades', t('Upgrades')], ['more', t('Text & choices')]].map(([key, label]) =>
       h('button', { class: 'chip' + (tab === key ? ' on' : ''), onclick: () => { tab = key; renderPalette(); } }, label)));
     let body;
-    if (!data) body = h('p', { class: 'muted' }, 'No catalog for this faction.');
+    if (!data) body = h('p', { class: 'muted' }, t('No catalog for this faction.'));
     else if (tab === 'units') {
       const units = availableUnits();
       body = CATEGORIES.map(([category, label]) => {
@@ -1030,20 +1042,20 @@ async function editorPage({ id, from }) {
             [costText(u), u.buildSeconds ? `${Math.round(u.buildSeconds)} s` : ''].filter(Boolean).join(' · '))))];
       });
     } else if (tab === 'more') {
-      const text = h('input', { type: 'text', class: 'note-text', maxlength: MAX_NOTE, placeholder: 'e.g. Scout the left flank with the engineers' });
+      const text = h('input', { type: 'text', class: 'note-text', maxlength: MAX_NOTE, placeholder: t('e.g. Scout the left flank with the engineers') });
       const addText = () => {
         if (!text.value.trim()) { text.focus(); return; }
         add({ kind: 'note', name: text.value.trim() });
       };
       text.addEventListener('keydown', e => { if (e.key === 'Enter') addText(); });
       body = [
-        h('h2', {}, 'Text step'),
-        h('p', { class: 'muted' }, 'Anything you want to hear at a moment of the match. The alarm reads it as you write it; once added, you can also give it a Portuguese version for the Portuguese voice.'),
-        h('div', { class: 'row' }, text, h('button', { class: 'btn', onclick: addText }, 'Add text')),
-        h('h2', {}, 'Choice'),
-        h('p', { class: 'muted' }, 'A step that depends on the opponent. Each option has an opponent faction (or any), a condition and what to do: a unit, building, upgrade or your own text. ',
-          'The alarm says all the options ("If you see light vehicles, …. Otherwise, …"). When the player sets the opponent on the build page, options for other factions drop out.'),
-        h('button', { class: 'btn', onclick: newChoice }, 'Add a choice'),
+        h('h2', {}, t('Text step')),
+        h('p', { class: 'muted' }, t('Anything you want to hear at a moment of the match. The alarm reads it as you write it; once added, you can also give it a Portuguese version for the Portuguese voice.')),
+        h('div', { class: 'row' }, text, h('button', { class: 'btn', onclick: addText }, t('Add text'))),
+        h('h2', {}, t('Choice')),
+        h('p', { class: 'muted' }, t('A step that depends on the opponent. Each option has an opponent faction (or any), a condition and what to do: a unit, building, upgrade or your own text.'), ' ',
+          t('The alarm says all the options ("If you see light vehicles, …. Otherwise, …"). When the player sets the opponent on the build page, options for other factions drop out.')),
+        h('button', { class: 'btn', onclick: newChoice }, t('Add a choice')),
       ];
     } else if (tab === 'buildings') {
       body = h('div', { class: 'tiles' }, data.buildings.map(b => tile({ kind: 'building', name: b }, iconFor({ kind: 'building', name: b }, draft.faction, true), b)));
@@ -1051,11 +1063,11 @@ async function editorPage({ id, from }) {
       // Squad upgrades only for the squads already in the build: the full list would be hundreds.
       const squads = [...new Set(draft.steps.filter(s => s.kind === 'unit').map(s => s.name))]
         .map(name => unitOf(draft.faction, name)).filter(u => u?.upgrades.length);
-      body = [h('h2', {}, 'Global upgrades'), h('div', { class: 'tiles' }, data.upgrades.map(u =>
+      body = [h('h2', {}, t('Global upgrades')), h('div', { class: 'tiles' }, data.upgrades.map(u =>
           tile({ kind: 'upgrade', name: u.name }, iconFor({ kind: 'upgrade', name: u.name }, draft.faction, true), u.name,
             [costText(u), u.researchSeconds ? `${Math.round(u.researchSeconds)} s` : ''].filter(Boolean).join(' · ')))),
-        h('h2', {}, 'Squad upgrades'),
-        squads.length === 0 ? h('p', { class: 'muted' }, 'Add a unit first: its upgrades show up here.') : squads.map(unit => [
+        h('h2', {}, t('Squad upgrades')),
+        squads.length === 0 ? h('p', { class: 'muted' }, t('Add a unit first: its upgrades show up here.')) : squads.map(unit => [
           h('div', { class: 'meta' }, unit.name),
           h('div', { class: 'tiles' }, unit.upgrades.map(name => tile({ kind: 'upgrade', name, squad: unit.name }, iconFor({ kind: 'upgrade', name }, draft.faction, true), name)))])];
     }
@@ -1071,21 +1083,21 @@ async function editorPage({ id, from }) {
     // A build of an account shows the account's nickname (the server sets it); only a build from before accounts keeps a typed name.
     const author = byAccount ? me?.nickname ?? '' : draft.author;
     const patch = (draft.patch ?? '').trim();
-    if (patch && !PATCH_PATTERN.test(patch)) { errorsEl.replaceChildren(h('p', { class: 'error' }, 'The patch is written like 3.0.4 (or left empty).')); return; }
+    if (patch && !PATCH_PATTERN.test(patch)) { errorsEl.replaceChildren(h('p', { class: 'error' }, t('The patch is written like 3.0.4 (or left empty).'))); return; }
     const map = (draft.map ?? '').trim().toLowerCase();
-    if (map && !MAP_PATTERN.test(map)) { errorsEl.replaceChildren(h('p', { class: 'error' }, 'The map is the game’s scenario name, like ancona_railyard_2p (letters, digits and _).')); return; }
+    if (map && !MAP_PATTERN.test(map)) { errorsEl.replaceChildren(h('p', { class: 'error' }, t('The map is the game’s scenario name, like ancona_railyard_2p (letters, digits and _).'))); return; }
     const body = JSON.stringify({ ...draft, author, mode: draft.mode || null, patch: patch || null, map: map || null, source: (draft.source ?? '').trim() || null, battlegroup: draft.battlegroup || null, vsFaction: draft.vsFaction || null, notes: draft.notes || null });
     try {
       if (id) {
         await api(`/api/builds/${id}`, { method: 'PUT', body, headers: token ? { 'X-Edit-Token': token } : {} });
         forget();
-        flash = h('div', { class: 'notice' }, 'Saved.');
+        flash = h('div', { class: 'notice' }, t('Saved.'));
         location.hash = `#/b/${id}`;
       } else {
         const result = await api('/api/builds', { method: 'POST', body });
         forget();
-        flash = h('div', { class: 'notice' }, h('strong', {}, 'Published. '),
-          'It is in your profile: edit or delete it from any device you log in on.');
+        flash = h('div', { class: 'notice' }, h('strong', {}, t('Published.'), ' '),
+          t('It is in your profile: edit or delete it from any device you log in on.'));
         location.hash = `#/b/${result.build.id}`;
       }
     } catch (error) {
@@ -1100,12 +1112,12 @@ async function editorPage({ id, from }) {
   // Kept in draft.source as the text the cards show ("From <player>" for a player).
   const sourceKindOf = text => !text ? 'own' : text === SOURCE_REPLAY ? 'replay' : /^From /.test(text) ? 'player' : 'other';
   let sourceKind = sourceKindOf(draft.source);
-  const sourceText = h('input', { type: 'text', 'aria-label': 'Source' });
+  const sourceText = h('input', { type: 'text', 'aria-label': t('Source') });
   function showSourceText() {
     const free = sourceKind === 'player' || sourceKind === 'other';
     sourceText.hidden = !free;
     sourceText.maxLength = sourceKind === 'player' ? 75 : 80;
-    sourceText.placeholder = sourceKind === 'player' ? 'player name, e.g. a top Wehrmacht player' : 'where it comes from';
+    sourceText.placeholder = sourceKind === 'player' ? t('player name, e.g. a top Wehrmacht player') : t('where it comes from');
     sourceText.value = sourceKind === 'player' ? (draft.source ?? '').replace(/^From /, '') : sourceKind === 'other' ? draft.source ?? '' : '';
   }
   function setSource() {
@@ -1113,8 +1125,8 @@ async function editorPage({ id, from }) {
     draft.source = sourceKind === 'replay' ? SOURCE_REPLAY : sourceKind === 'player' ? (text ? `From ${text}` : '') : sourceKind === 'other' ? text : '';
   }
   sourceText.addEventListener('input', setSource);
-  const sourceSelect = h('select', { 'aria-label': 'Source kind', onchange: e => { sourceKind = e.target.value; showSourceText(); setSource(); } },
-    [['own', `My own build (shown as “by ${me?.nickname ?? 'you'}”)`], ['replay', SOURCE_REPLAY], ['player', 'From a player…'], ['other', 'Other…']]
+  const sourceSelect = h('select', { 'aria-label': t('Source kind'), onchange: e => { sourceKind = e.target.value; showSourceText(); setSource(); } },
+    [['own', t('My own build (shown as “by {name}”)', { name: me?.nickname ?? t('you') })], ['replay', t(SOURCE_REPLAY)], ['player', t('From a player…')], ['other', t('Other…')]]
       .map(([value, label]) => h('option', { value, selected: value === sourceKind }, label)));
   showSourceText();
 
@@ -1128,41 +1140,41 @@ async function editorPage({ id, from }) {
   const imported = !id && !from ? importNotice : null;
   importNotice = null;
   render(showFlash(),
-    h('h1', {}, id ? 'Edit build' : source ? 'Customize build' : 'New build'),
+    h('h1', {}, id ? t('Edit build') : source ? t('Customize build') : t('New build')),
     imported,
     restored && !imported ? h('div', { class: 'notice' },
-      `Your unsaved changes from ${new Date(restored.savedAt).toLocaleString()} are back. `,
-      h('button', { class: 'btn small', onclick: () => { forget(); route(); } }, 'Discard them')) : null,
-    !id && !from && !imported ? h('p', { class: 'muted' }, 'Played it already? ', h('a', { href: '#/import' }, 'Import the build from a replay (.rec)'), '.') : null,
+      t('Your unsaved changes from {date} are back.', { date: new Date(restored.savedAt).toLocaleString(document.documentElement.lang) }), ' ',
+      h('button', { class: 'btn small', onclick: () => { forget(); route(); } }, t('Discard them'))) : null,
+    !id && !from && !imported ? h('p', { class: 'muted' }, t('Played it already?'), ' ', h('a', { href: '#/import' }, t('Import the build from a replay (.rec)')), '.') : null,
     // Any edit (typing, a select, a click on a tile or a button) is kept a moment later.
     h('div', { class: 'editor', oninput: schedulePersist, onchange: schedulePersist, onclick: schedulePersist },
       h('div', {},
         h('div', { class: 'form-grid' },
-          textField('Title (the strategy; mode, faction and battlegroup show as tags)', 'title', { max: 80, wide: true }),
+          textField(t('Title (the strategy; mode, faction and battlegroup show as tags)'), 'title', { max: 80, wide: true }),
           byAccount
-            ? h('label', { class: 'field' }, 'Published as', h('span', { class: 'as' }, me?.nickname ?? ''))
-            : textField('Your name', 'author', { max: 32 }),
-          h('label', { class: 'field' }, 'Mode', h('select', { onchange: e => { draft.mode = e.target.value; } },
-            [['', 'Any'], ...MODES.map(m => [m, m])].map(([value, label]) => h('option', { value, selected: (draft.mode ?? '') === value }, label)))),
-          h('label', { class: 'field' }, 'Opponent', factionSelect(draft.vsFaction, v => { draft.vsFaction = v; }, { allowAny: true, anyLabel: 'Any' })),
-          h('label', { class: 'field' }, 'Faction', factionSelect(draft.faction, v => { draft.faction = v; draft.battlegroup = ''; renderBattlegroup(); renderSteps(); renderPalette(); })),
-          h('label', { class: 'field' }, 'Battlegroup', bgHolder),
-          h('label', { class: 'field' }, 'Source', sourceSelect, sourceText),
-          h('label', { class: 'field' }, 'Map (optional)',
-            h('input', { type: 'text', value: draft.map ?? '', maxlength: 60, list: 'map-list', placeholder: 'any map, or e.g. ancona_railyard_2p',
+            ? h('label', { class: 'field' }, t('Published as'), h('span', { class: 'as' }, me?.nickname ?? ''))
+            : textField(t('Your name'), 'author', { max: 32 }),
+          h('label', { class: 'field' }, t('Mode'), h('select', { onchange: e => { draft.mode = e.target.value; } },
+            [['', t('Any')], ...MODES.map(m => [m, m])].map(([value, label]) => h('option', { value, selected: (draft.mode ?? '') === value }, label)))),
+          h('label', { class: 'field' }, t('Opponent'), factionSelect(draft.vsFaction, v => { draft.vsFaction = v; }, { allowAny: true, anyLabel: t('Any') })),
+          h('label', { class: 'field' }, t('Faction'), factionSelect(draft.faction, v => { draft.faction = v; draft.battlegroup = ''; renderBattlegroup(); renderSteps(); renderPalette(); })),
+          h('label', { class: 'field' }, t('Battlegroup'), bgHolder),
+          h('label', { class: 'field' }, t('Source'), sourceSelect, sourceText),
+          h('label', { class: 'field' }, t('Map (optional)'),
+            h('input', { type: 'text', value: draft.map ?? '', maxlength: 60, list: 'map-list', placeholder: t('any map, or e.g. ancona_railyard_2p'),
               spellcheck: 'false', autocomplete: 'off', oninput: e => { draft.map = e.target.value; } }),
             mapList),
-          h('label', { class: 'field' }, 'Game patch',
+          h('label', { class: 'field' }, t('Game patch'),
             h('input', { type: 'text', value: draft.patch ?? '', maxlength: 12, placeholder: site.currentPatch ?? '3.0.4', inputmode: 'decimal',
               oninput: e => { draft.patch = e.target.value; } }),
-            h('span', { class: 'hint' }, site.currentPatch ? `The patch you made it for. Current: ${site.currentPatch}.` : 'The patch you made it for.')),
-          textField('Notes (optional)', 'notes', { max: 1000, wide: true, multiline: true })),
-        h('h2', {}, 'Steps'), stepsEl, loopEl, errorsEl,
-        h('div', { class: 'row' }, h('button', { class: 'btn primary big', onclick: save }, id ? 'Save' : 'Publish'),
+            h('span', { class: 'hint' }, site.currentPatch ? t('The patch you made it for. Current: {patch}.', { patch: site.currentPatch }) : t('The patch you made it for.'))),
+          textField(t('Notes (optional)'), 'notes', { max: 1000, wide: true, multiline: true })),
+        h('h2', {}, t('Steps')), stepsEl, loopEl, errorsEl,
+        h('div', { class: 'row' }, h('button', { class: 'btn primary big', onclick: save }, id ? t('Save') : t('Publish')),
           h('a', { class: 'btn', href: id || from ? `#/b/${id ?? from}` : '#/', onclick: e => {
-            if (isDirty() && !confirm('Discard your changes to this build?')) { e.preventDefault(); return; }
+            if (isDirty() && !confirm(t('Discard your changes to this build?'))) { e.preventDefault(); return; }
             forget();
-          } }, 'Cancel'))),
+          } }, t('Cancel')))),
       paletteEl));
   renderSteps();
   renderPalette();
@@ -1182,8 +1194,8 @@ function renderNav() {
   const nav = document.getElementById('account-nav');
   if (!nav) return;
   nav.replaceChildren(...(me
-    ? [h('a', { href: '#/me', class: 'me-link', title: 'Your profile' }, '👤 ', me.nickname)]
-    : [h('a', { href: '#/login' }, 'Log in'), h('a', { href: '#/signup' }, 'Sign up')]));
+    ? [h('a', { href: '#/me', class: 'me-link', title: t('Your profile') }, '👤 ', me.nickname)]
+    : [h('a', { href: '#/login' }, t('Log in')), h('a', { href: '#/signup' }, t('Sign up'))]));
 }
 
 const isMine = build => !!(me && build?.ownerUsername && build.ownerUsername.toLowerCase() === me.username.toLowerCase());
@@ -1205,8 +1217,8 @@ function profileIdFrom(text) {
 }
 
 const field = (label, input, hint) => h('label', { class: 'field' }, label, input, hint ? h('span', { class: 'hint' }, hint) : null);
-const EMAIL_HINT = 'Used only to confirm your account and reset your password. Never shown.';
-const PROFILE_HINT = 'Optional. Paste your coh3stats.com player link (coh3stats.com/players/1373102/frodoeric) or just the number.';
+const EMAIL_HINT = t('Used only to confirm your account and reset your password. Never shown.');
+const PROFILE_HINT = t('Optional. Paste your coh3stats.com player link (coh3stats.com/players/1373102/frodoeric) or just the number.');
 
 function nextPage(params) {
   const next = params.get('next');
@@ -1217,23 +1229,23 @@ async function afterLogin(account, params, extra = '') {
   me = account;
   renderNav();
   const claimed = await claimLocalBuilds();
-  flash = h('div', { class: 'notice' }, `Welcome, ${me.nickname}!`,
-    claimed > 0 ? ` ${claimed} build${claimed === 1 ? '' : 's'} you published from this browser ${claimed === 1 ? 'is' : 'are'} now in your profile.` : '',
+  flash = h('div', { class: 'notice' }, t('Welcome, {name}!', { name: me.nickname }),
+    claimed > 0 ? ' ' + tn(claimed, '{n} build you published from this browser is now in your profile.', '{n} builds you published from this browser are now in your profile.') : '',
     extra ? ` ${extra}` : '');
   location.hash = nextPage(params);
 }
 
 /** What to say after an email was given: a confirmation link went to it, or could not (it can be resent from the profile). */
 const sentText = (email, sent) => sent
-  ? `We sent a link to ${email} to confirm it.`
-  : 'The confirmation email could not be sent right now: you can send it again from your profile.';
+  ? t('We sent a link to {email} to confirm it.', { email })
+  : t('The confirmation email could not be sent right now: you can send it again from your profile.');
 
 function loginPage(params) {
   if (me) { location.hash = nextPage(params); return; }
   const username = h('input', { type: 'text', autocomplete: 'username', maxlength: 24, required: true });
   const password = h('input', { type: 'password', autocomplete: 'current-password', maxlength: 128, required: true });
   const status = h('p', { class: 'error', role: 'status' });
-  const submit = h('button', { class: 'btn primary', type: 'submit' }, 'Log in');
+  const submit = h('button', { class: 'btn primary', type: 'submit' }, t('Log in'));
   const form = h('form', { class: 'account-form', onsubmit: async e => {
     e.preventDefault();
     submit.disabled = true;
@@ -1246,21 +1258,21 @@ function loginPage(params) {
       submit.disabled = false;
     }
   } },
-    field('Username', username), field('Password', password), status,
-    h('div', { class: 'row' }, submit, h('span', { class: 'muted' }, 'No account yet? ',
-      h('a', { href: `#/signup${params.get('next') ? `?next=${encodeURIComponent(params.get('next'))}` : ''}` }, 'Sign up'))),
-    h('p', { class: 'small' }, h('a', { href: '#/forgot' }, 'Forgot password?')));
-  render(showFlash(), h('h1', {}, 'Log in'), form);
+    field(t('Username'), username), field(t('Password'), password), status,
+    h('div', { class: 'row' }, submit, h('span', { class: 'muted' }, t('No account yet?'), ' ',
+      h('a', { href: `#/signup${params.get('next') ? `?next=${encodeURIComponent(params.get('next'))}` : ''}` }, t('Sign up')))),
+    h('p', { class: 'small' }, h('a', { href: '#/forgot' }, t('Forgot password?'))));
+  render(showFlash(), h('h1', {}, t('Log in')), form);
   username.focus();
 }
 
 function signupPage(params) {
   if (me) { location.hash = nextPage(params); return; }
-  const username = h('input', { type: 'text', autocomplete: 'username', maxlength: 24, required: true, placeholder: 'letters, digits, _ . -' });
+  const username = h('input', { type: 'text', autocomplete: 'username', maxlength: 24, required: true, placeholder: t('letters, digits, _ . -') });
   const email = h('input', { type: 'email', autocomplete: 'email', maxlength: 254, required: true });
-  const password = h('input', { type: 'password', autocomplete: 'new-password', maxlength: 128, required: true, placeholder: 'at least 8 characters' });
+  const password = h('input', { type: 'password', autocomplete: 'new-password', maxlength: 128, required: true, placeholder: t('at least 8 characters') });
   const repeat = h('input', { type: 'password', autocomplete: 'new-password', maxlength: 128, required: true });
-  const nickname = h('input', { type: 'text', maxlength: 32, required: true, placeholder: 'your name in the game' });
+  const nickname = h('input', { type: 'text', maxlength: 32, required: true, placeholder: t('your name in the game') });
   const profile = h('input', { type: 'text', inputmode: 'url', maxlength: 200, placeholder: 'coh3stats.com/players/1373102/frodoeric' });
   // A pasted coh3stats link also gives the nickname, when it is still empty.
   profile.addEventListener('change', () => {
@@ -1268,13 +1280,13 @@ function signupPage(params) {
     if (name && !nickname.value.trim()) nickname.value = decodeURIComponent(name);
   });
   const status = h('p', { class: 'error', role: 'status' });
-  const submit = h('button', { class: 'btn primary', type: 'submit' }, 'Create account');
+  const submit = h('button', { class: 'btn primary', type: 'submit' }, t('Create account'));
   const form = h('form', { class: 'account-form', onsubmit: async e => {
     e.preventDefault();
     status.textContent = '';
-    if (password.value !== repeat.value) { status.textContent = 'The passwords are not the same.'; return; }
+    if (password.value !== repeat.value) { status.textContent = t('The passwords are not the same.'); return; }
     const profileId = profileIdFrom(profile.value);
-    if (Number.isNaN(profileId)) { status.textContent = 'The profile is the number in your coh3stats.com link.'; return; }
+    if (Number.isNaN(profileId)) { status.textContent = t('The profile is the number in your coh3stats.com link.'); return; }
     submit.disabled = true;
     try {
       const result = await api('/api/account/register', { method: 'POST', body: JSON.stringify({
@@ -1285,19 +1297,19 @@ function signupPage(params) {
       submit.disabled = false;
     }
   } },
-    field('Username (to log in)', username),
-    field('Email', email, EMAIL_HINT),
-    field('Password', password),
-    field('Password again', repeat),
-    field('CoH3 nickname', nickname, 'Shown on your builds. You can change it later.'),
-    field('coh3stats profile', profile, PROFILE_HINT),
+    field(t('Username (to log in)'), username),
+    field(t('Email'), email, EMAIL_HINT),
+    field(t('Password'), password),
+    field(t('Password again'), repeat),
+    field(t('CoH3 nickname'), nickname, t('Shown on your builds. You can change it later.')),
+    field(t('coh3stats profile'), profile, PROFILE_HINT),
     status,
-    h('div', { class: 'row' }, submit, h('span', { class: 'muted' }, 'Have an account? ',
-      h('a', { href: `#/login${params.get('next') ? `?next=${encodeURIComponent(params.get('next'))}` : ''}` }, 'Log in'))),
-    h('p', { class: 'muted small' }, 'We keep only your username, email, a salted hash of your password, your nickname and profile number. ',
-      'Nothing checks that the CoH3 account is yours: please use your own.'));
-  render(showFlash(), h('h1', {}, 'Create an account'),
-    h('p', { class: 'muted' }, 'With an account you publish builds, edit them from any device and keep the builds you like in your profile.'),
+    h('div', { class: 'row' }, submit, h('span', { class: 'muted' }, t('Have an account?'), ' ',
+      h('a', { href: `#/login${params.get('next') ? `?next=${encodeURIComponent(params.get('next'))}` : ''}` }, t('Log in')))),
+    h('p', { class: 'muted small' }, t('We keep only your username, email, a salted hash of your password, your nickname and profile number.'), ' ',
+      t('Nothing checks that the CoH3 account is yours: please use your own.')));
+  render(showFlash(), h('h1', {}, t('Create an account')),
+    h('p', { class: 'muted' }, t('With an account you publish builds, edit them from any device and keep the builds you like in your profile.')),
     form);
   username.focus();
 }
@@ -1306,7 +1318,7 @@ function profileHeader(account) {
   return h('div', { class: 'profile-head' },
     h('h1', {}, account.nickname),
     h('div', { class: 'meta' }, `@${account.username}`,
-      account.coh3StatsUrl ? [' · ', h('a', { href: account.coh3StatsUrl, rel: 'noopener', target: '_blank' }, `coh3stats profile #${account.profileId}`)] : null));
+      account.coh3StatsUrl ? [' · ', h('a', { href: account.coh3StatsUrl, rel: 'noopener', target: '_blank' }, t('coh3stats profile #{id}', { id: account.profileId }))] : null));
 }
 
 const buildGrid = (builds, empty) => builds.length === 0
@@ -1324,18 +1336,18 @@ async function mePage() {
   const profileForm = h('form', { class: 'account-form', onsubmit: async e => {
     e.preventDefault();
     const profileId = profileIdFrom(profile.value);
-    if (Number.isNaN(profileId)) { profileStatus.className = 'error'; profileStatus.textContent = 'The profile is the number in your coh3stats.com link.'; return; }
+    if (Number.isNaN(profileId)) { profileStatus.className = 'error'; profileStatus.textContent = t('The profile is the number in your coh3stats.com link.'); return; }
     try {
       me = (await api('/api/account/me', { method: 'PUT', body: JSON.stringify({ nickname: nickname.value.trim(), profileId }) })).account;
       renderNav();
-      flash = h('div', { class: 'notice' }, 'Profile saved.');
+      flash = h('div', { class: 'notice' }, t('Profile saved.'));
       route();
     } catch (error) {
       profileStatus.className = 'error';
       profileStatus.textContent = error.message;
     }
-  } }, field('CoH3 nickname', nickname, 'Shown on all your builds.'), field('coh3stats profile', profile, PROFILE_HINT), profileStatus,
-    h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'submit' }, 'Save profile')));
+  } }, field(t('CoH3 nickname'), nickname, t('Shown on all your builds.')), field(t('coh3stats profile'), profile, PROFILE_HINT), profileStatus,
+    h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'submit' }, t('Save profile'))));
 
   const current = h('input', { type: 'password', autocomplete: 'current-password', maxlength: 128, required: true });
   const fresh = h('input', { type: 'password', autocomplete: 'new-password', maxlength: 128, required: true });
@@ -1346,13 +1358,13 @@ async function mePage() {
       await api('/api/account/password', { method: 'PUT', body: JSON.stringify({ current: current.value, new: fresh.value }) });
       current.value = fresh.value = '';
       passwordStatus.className = 'muted';
-      passwordStatus.textContent = 'Password changed.';
+      passwordStatus.textContent = t('Password changed.');
     } catch (error) {
       passwordStatus.className = 'error';
       passwordStatus.textContent = error.message;
     }
-  } }, field('Current password', current), field('New password', fresh), passwordStatus,
-    h('div', { class: 'row' }, h('button', { class: 'btn', type: 'submit' }, 'Change password')));
+  } }, field(t('Current password'), current), field(t('New password'), fresh), passwordStatus,
+    h('div', { class: 'row' }, h('button', { class: 'btn', type: 'submit' }, t('Change password'))));
 
   // The email (private: only shown here): confirmed or not (with "Resend email"), and the form to add or change it.
   const emailInput = h('input', { type: 'email', autocomplete: 'email', maxlength: 254, required: true });
@@ -1363,77 +1375,77 @@ async function mePage() {
     try {
       await api('/api/account/resend-verification', { method: 'POST' });
       emailStatus.className = 'muted';
-      emailStatus.textContent = `We sent a new link to ${me.email}. It works for 48 hours.`;
+      emailStatus.textContent = t('We sent a new link to {email}. It works for 48 hours.', { email: me.email });
     } catch (error) {
       emailStatus.className = 'error';
       emailStatus.textContent = error.message;
       resend.disabled = false;
     }
-  } }, 'Resend email');
+  } }, t('Resend email'));
   const emailState = me.email
     ? h('div', { class: 'email-state' }, h('span', {}, me.email), me.emailVerified
-      ? h('span', { class: 'ok', title: 'You can reset your password with it.' }, '✓ confirmed')
-      : [h('span', { class: 'pending' }, 'not confirmed'), resend])
-    : h('p', { class: 'muted' }, 'No email yet.');
+      ? h('span', { class: 'ok', title: t('You can reset your password with it.') }, t('✓ confirmed'))
+      : [h('span', { class: 'pending' }, t('not confirmed')), resend])
+    : h('p', { class: 'muted' }, t('No email yet.'));
   const emailForm = h('form', { class: 'account-form', onsubmit: async e => {
     e.preventDefault();
     try {
       const before = me.email;
       const result = await api('/api/account/email', { method: 'PUT', body: JSON.stringify({ email: emailInput.value.trim(), password: emailPassword.value }) });
       me = result.account;
-      flash = h('div', { class: 'notice' }, me.email === before ? 'This already is your email.' : `Email saved. ${sentText(me.email, result.emailSent)}`);
+      flash = h('div', { class: 'notice' }, me.email === before ? t('This already is your email.') : `${t('Email saved.')} ${sentText(me.email, result.emailSent)}`);
       route();
     } catch (error) {
       emailStatus.className = 'error';
       emailStatus.textContent = error.message;
     }
-  } }, emailState, field(me.email ? 'New email' : 'Email', emailInput, EMAIL_HINT), field('Current password', emailPassword), emailStatus,
-    h('div', { class: 'row' }, h('button', { class: 'btn', type: 'submit' }, me.email ? 'Change email' : 'Add email')));
-  const noEmail = me.email ? null : h('div', { class: 'notice' }, 'Add an email so you can recover your password. ',
-    h('button', { class: 'btn small', type: 'button', onclick: () => { emailInput.scrollIntoView({ block: 'center' }); emailInput.focus(); } }, 'Add email'));
+  } }, emailState, field(me.email ? t('New email') : t('Email'), emailInput, EMAIL_HINT), field(t('Current password'), emailPassword), emailStatus,
+    h('div', { class: 'row' }, h('button', { class: 'btn', type: 'submit' }, me.email ? t('Change email') : t('Add email'))));
+  const noEmail = me.email ? null : h('div', { class: 'notice' }, t('Add an email so you can recover your password.'), ' ',
+    h('button', { class: 'btn small', type: 'button', onclick: () => { emailInput.scrollIntoView({ block: 'center' }); emailInput.focus(); } }, t('Add email')));
 
   const logout = h('button', { class: 'btn', onclick: async () => {
     await api('/api/account/logout', { method: 'POST' }).catch(() => {});
     me = null;
     renderNav();
     location.hash = '#/';
-  } }, 'Log out');
+  } }, t('Log out'));
 
   render(showFlash(), noEmail, profileHeader(me),
-    h('div', { class: 'row' }, h('a', { class: 'btn primary', href: '#/new' }, 'New build'),
-      h('a', { class: 'btn', href: '#/import' }, 'Import from a replay'),
-      h('a', { class: 'btn', href: `#/u/${encodeURIComponent(me.username)}` }, 'Public profile'), h('span', { class: 'spacer' }), logout),
-    h('h2', {}, `Your builds (${builds.length})`), buildGrid(builds, 'You have not published a build yet.'),
-    h('h2', {}, `Saved builds (${saved.length})`), buildGrid(saved, 'Press ☆ Save on a build to keep it here.'),
+    h('div', { class: 'row' }, h('a', { class: 'btn primary', href: '#/new' }, t('New build')),
+      h('a', { class: 'btn', href: '#/import' }, t('Import from a replay')),
+      h('a', { class: 'btn', href: `#/u/${encodeURIComponent(me.username)}` }, t('Public profile')), h('span', { class: 'spacer' }), logout),
+    h('h2', {}, t('Your builds ({n})', { n: builds.length })), buildGrid(builds, t('You have not published a build yet.')),
+    h('h2', {}, t('Saved builds ({n})', { n: saved.length })), buildGrid(saved, t('Press ☆ Save on a build to keep it here.')),
     h('div', { class: 'settings' },
-      h('section', {}, h('h2', {}, 'Profile'), profileForm),
-      h('section', {}, h('h2', {}, 'Email'), emailForm),
-      h('section', {}, h('h2', {}, 'Password'), passwordForm)));
+      h('section', {}, h('h2', {}, t('Profile')), profileForm),
+      h('section', {}, h('h2', {}, t('Email')), emailForm),
+      h('section', {}, h('h2', {}, t('Password')), passwordForm)));
 }
 
 /** "Forgot password?": the answer is always the same, so it never tells whether the email has an account. */
 function forgotPage() {
   const email = h('input', { type: 'email', autocomplete: 'email', maxlength: 254, required: true });
   const status = h('p', { role: 'status' });
-  const submit = h('button', { class: 'btn primary', type: 'submit' }, 'Send me a link');
+  const submit = h('button', { class: 'btn primary', type: 'submit' }, t('Send me a link'));
   const form = h('form', { class: 'account-form', onsubmit: async e => {
     e.preventDefault();
     submit.disabled = true;
     status.className = 'muted';
-    status.textContent = 'Sending…';
+    status.textContent = t('Sending…');
     try {
       const result = await api('/api/account/forgot', { method: 'POST', body: JSON.stringify({ email: email.value.trim() }) });
-      render(h('h1', {}, 'Check your email'), h('p', {}, result.message),
-        h('p', { class: 'muted' }, 'The link works for 1 hour. Nothing arrived? Look in the spam folder. Accounts without a confirmed email cannot be recovered by email: use the contact form.'),
-        h('div', { class: 'row' }, h('a', { class: 'btn', href: '#/login' }, 'Back to log in'), h('a', { class: 'btn', href: '#/contact' }, 'Contact')));
+      render(h('h1', {}, t('Check your email')), h('p', {}, t(result.message)),
+        h('p', { class: 'muted' }, t('The link works for 1 hour. Nothing arrived? Look in the spam folder. Accounts without a confirmed email cannot be recovered by email: use the contact form.')),
+        h('div', { class: 'row' }, h('a', { class: 'btn', href: '#/login' }, t('Back to log in')), h('a', { class: 'btn', href: '#/contact' }, t('Contact'))));
     } catch (error) {
       status.className = 'error';
       status.textContent = error.message;
       submit.disabled = false;
     }
-  } }, field('Email', email, 'The email of your account. A link to choose a new password goes there if it is confirmed.'), status,
-    h('div', { class: 'row' }, submit, h('a', { href: '#/login' }, 'Back to log in')));
-  render(h('h1', {}, 'Forgot password'), form);
+  } }, field(t('Email'), email, t('The email of your account. A link to choose a new password goes there if it is confirmed.')), status,
+    h('div', { class: 'row' }, submit, h('a', { href: '#/login' }, t('Back to log in'))));
+  render(h('h1', {}, t('Forgot password')), form);
   email.focus();
 }
 
@@ -1441,33 +1453,33 @@ function forgotPage() {
 function resetPage(params) {
   const token = takeToken(params, 'reset');
   if (!token) {
-    render(h('h1', {}, 'Reset password'), h('p', { class: 'error' }, 'This link has no token. Open the link from the email again, or ask for a new one.'),
-      h('a', { class: 'btn', href: '#/forgot' }, 'Ask for a new link'));
+    render(h('h1', {}, t('Reset password')), h('p', { class: 'error' }, t('This link has no token. Open the link from the email again, or ask for a new one.')),
+      h('a', { class: 'btn', href: '#/forgot' }, t('Ask for a new link')));
     return;
   }
-  const password = h('input', { type: 'password', autocomplete: 'new-password', maxlength: 128, required: true, placeholder: 'at least 8 characters' });
+  const password = h('input', { type: 'password', autocomplete: 'new-password', maxlength: 128, required: true, placeholder: t('at least 8 characters') });
   const repeat = h('input', { type: 'password', autocomplete: 'new-password', maxlength: 128, required: true });
   const status = h('p', { class: 'error', role: 'status' });
-  const submit = h('button', { class: 'btn primary', type: 'submit' }, 'Set new password');
+  const submit = h('button', { class: 'btn primary', type: 'submit' }, t('Set new password'));
   const form = h('form', { class: 'account-form', onsubmit: async e => {
     e.preventDefault();
     status.textContent = '';
-    if (password.value !== repeat.value) { status.textContent = 'The passwords are not the same.'; return; }
+    if (password.value !== repeat.value) { status.textContent = t('The passwords are not the same.'); return; }
     submit.disabled = true;
     try {
       await api('/api/account/reset', { method: 'POST', body: JSON.stringify({ token, password: password.value }) });
       // Logged out everywhere, this browser too.
       me = null;
       renderNav();
-      render(h('h1', {}, 'Password changed'),
-        h('p', {}, 'Your new password is set and you were logged out on every device. Log in with the new password.'),
-        h('a', { class: 'btn primary', href: '#/login' }, 'Log in'));
+      render(h('h1', {}, t('Password changed')),
+        h('p', {}, t('Your new password is set and you were logged out on every device. Log in with the new password.')),
+        h('a', { class: 'btn primary', href: '#/login' }, t('Log in')));
     } catch (error) {
       status.textContent = error.message;
       submit.disabled = false;
     }
-  } }, field('New password', password), field('New password again', repeat), status, h('div', { class: 'row' }, submit));
-  render(h('h1', {}, 'Choose a new password'), form);
+  } }, field(t('New password'), password), field(t('New password again'), repeat), status, h('div', { class: 'row' }, submit));
+  render(h('h1', {}, t('Choose a new password')), form);
   password.focus();
 }
 
@@ -1481,18 +1493,18 @@ function takeToken(params, page) {
 /** The link from the confirmation email: it confirms the email (no login needed: it may be opened on another device). */
 async function verifyPage(params) {
   const token = takeToken(params, 'verify');
-  render(h('h1', {}, 'Confirming your email…'));
+  render(h('h1', {}, t('Confirming your email…')));
   try {
-    if (!token) throw new Error('This link has no token. Open the link from the email again.');
+    if (!token) throw new Error(t('This link has no token. Open the link from the email again.'));
     await api('/api/account/verify', { method: 'POST', body: JSON.stringify({ token }) });
     if (me) await loadMe();
-    render(h('h1', {}, 'Email confirmed'),
-      h('p', {}, 'Thanks! You can now reset your password with this email if you ever forget it.'),
-      h('div', { class: 'row' }, me ? h('a', { class: 'btn primary', href: '#/me' }, 'Your profile') : h('a', { class: 'btn primary', href: '#/login' }, 'Log in'),
-        h('a', { class: 'btn', href: '#/' }, 'Back to the builds')));
+    render(h('h1', {}, t('Email confirmed')),
+      h('p', {}, t('Thanks! You can now reset your password with this email if you ever forget it.')),
+      h('div', { class: 'row' }, me ? h('a', { class: 'btn primary', href: '#/me' }, t('Your profile')) : h('a', { class: 'btn primary', href: '#/login' }, t('Log in')),
+        h('a', { class: 'btn', href: '#/' }, t('Back to the builds'))));
   } catch (error) {
-    render(h('h1', {}, 'The email was not confirmed'), h('p', { class: 'error' }, error.message),
-      h('div', { class: 'row' }, h('a', { class: 'btn', href: me ? '#/me' : '#/login' }, me ? 'Your profile' : 'Log in')));
+    render(h('h1', {}, t('The email was not confirmed')), h('p', { class: 'error' }, error.message),
+      h('div', { class: 'row' }, h('a', { class: 'btn', href: me ? '#/me' : '#/login' }, me ? t('Your profile') : t('Log in'))));
   }
 }
 
@@ -1500,7 +1512,7 @@ async function userPage(username) {
   await getCatalog();
   const { account, builds } = await api(`/api/users/${encodeURIComponent(username)}`);
   render(profileHeader(account),
-    h('h2', {}, `Builds (${builds.length})`), buildGrid(builds, `${account.nickname} has not published a build yet.`));
+    h('h2', {}, t('Builds ({n})', { n: builds.length })), buildGrid(builds, t('{name} has not published a build yet.', { name: account.nickname })));
 }
 
 // ---------- import a build from a replay ----------
@@ -1509,7 +1521,7 @@ async function userPage(username) {
 
 let importNotice = null; // what the editor says about a build that just came from a replay
 
-const KIND_LABEL = { unit: 'Unit', building: 'Build', upgrade: 'Research', battlegroup: 'Battlegroup', unlock: 'Unlock', ability: 'Ability' };
+const KIND_LABEL = { unit: t('Unit'), building: t('Build'), upgrade: t('Research'), battlegroup: t('Battlegroup'), unlock: t('Unlock'), ability: t('Ability') };
 
 async function importPage() {
   if (!me) { location.hash = '#/login?next=%23%2Fimport'; return; }
@@ -1521,12 +1533,12 @@ async function importPage() {
   async function read(file) {
     results.replaceChildren();
     if (!file) return;
-    if (!file.name.toLowerCase().endsWith('.rec')) { status.className = 'error'; status.textContent = 'Pick a .rec file (a Company of Heroes 3 replay).'; return; }
+    if (!file.name.toLowerCase().endsWith('.rec')) { status.className = 'error'; status.textContent = t('Pick a .rec file (a Company of Heroes 3 replay).'); return; }
     status.className = 'muted';
-    status.textContent = `Reading ${file.name}…`;
+    status.textContent = t('Reading {file}…', { file: file.name });
     try {
       const replay = await api('/api/import/replay', { method: 'POST', body: file, headers: { 'Content-Type': 'application/octet-stream' } });
-      status.textContent = `${replay.map} · ${replay.mode} · ${clock(replay.durationSeconds)}: pick a player to open their build in the editor.`;
+      status.textContent = `${replay.map} · ${replay.mode} · ${clock(replay.durationSeconds)}: ${t('pick a player to open their build in the editor.')}`;
       results.replaceChildren(...replay.players.map(player => playerCard(replay, player)));
     } catch (error) {
       status.className = 'error';
@@ -1539,7 +1551,7 @@ async function importPage() {
     const opponents = replay.players.filter(p => p.team !== player.team);
     const use = () => {
       const draft = {
-        title: `${player.name} · ${faction}${player.battlegroup ? ` ${player.battlegroup}` : ''} on ${replay.map}`.slice(0, 80),
+        title: t('{what} on {map}', { what: `${player.name} · ${faction}${player.battlegroup ? ` ${player.battlegroup}` : ''}`, map: replay.map }).slice(0, 80),
         author: me.nickname, faction: player.faction, battlegroup: player.battlegroup ?? '',
         // The replay's mode when it is a regular one (an uneven "2v1" leaves it for any mode).
         mode: MODES.includes(replay.mode) ? replay.mode : '',
@@ -1549,58 +1561,59 @@ async function importPage() {
         map: MAP_PATTERN.test(replay.map ?? '') ? replay.map : '',
         // A 1v1: the build is against that faction.
         vsFaction: opponents.length === 1 ? opponents[0].faction : '',
-        notes: `Imported from a replay on ${replay.map} (${replay.mode}, ${clock(replay.durationSeconds)}).`,
+        notes: t('Imported from a replay on {map} ({mode}, {duration}).', { map: replay.map, mode: replay.mode, duration: clock(replay.durationSeconds) }),
         steps: player.steps, loop: null,
       };
       saveDraft('new', draft);
-      importNotice = h('div', { class: 'notice' }, h('strong', {}, `${player.name}'s build is in the editor. `),
-        'Times are when each first unit was ordered. Check the steps (anything this faction or battlegroup does not have is marked), then publish.',
-        player.truncated ? ` The match had more steps than a build holds (${player.steps.length} kept).` : '');
+      importNotice = h('div', { class: 'notice' }, h('strong', {}, t('{name}’s build is in the editor.', { name: player.name }), ' '),
+        t('Times are when each first unit was ordered. Check the steps (anything this faction or battlegroup does not have is marked), then publish.'),
+        player.truncated ? ' ' + t('The match had more steps than a build holds ({n} kept).', { n: player.steps.length }) : '');
       location.hash = '#/new';
     };
     return h('div', { class: 'import-player' },
       h('div', { class: 'card-head' },
         h('div', { class: 'title' }, player.name),
-        h('span', { class: 'meta' }, `Team ${player.team} · ${faction}${player.battlegroup ? ` · ${player.battlegroup}` : ''}`)),
+        h('span', { class: 'meta' }, `${t('Team {n}', { n: player.team })} · ${faction}${player.battlegroup ? ` · ${player.battlegroup}` : ''}`)),
       h('div', { class: 'strip' }, player.steps.slice(0, 16).map(s => iconFor(s, player.faction, true))),
       h('div', { class: 'row' },
-        h('button', { class: 'btn primary', onclick: use, disabled: player.steps.length === 0 }, 'Use this build'),
-        h('span', { class: 'muted' }, `${player.steps.length} steps · ${player.timeline.length} orders in the match`)),
+        h('button', { class: 'btn primary', onclick: use, disabled: player.steps.length === 0 }, t('Use this build')),
+        h('span', { class: 'muted' }, t('{steps} steps · {orders} orders in the match', { steps: player.steps.length, orders: player.timeline.length }))),
       h('details', {},
-        h('summary', {}, 'Full build order'),
+        h('summary', {}, t('Full build order')),
         h('ol', { class: 'timeline' }, player.timeline.map(e => h('li', { class: `ev ${e.kind}` },
           h('span', { class: 'time' }, clock(e.at)), h('span', { class: 'kind' }, KIND_LABEL[e.kind] ?? e.kind), h('span', {}, e.name))))));
   }
 
-  render(h('h1', {}, 'Import a build from a replay'),
-    h('p', { class: 'muted' }, 'Pick a replay (.rec) and the page reads every player’s build order: what they ordered and when. Open one in the editor, adjust it and publish it to your profile.'),
-    h('p', { class: 'muted small' }, 'Your own replays are in Documents\\My Games\\Company of Heroes 3\\playback. The file is read and deleted right away; nothing from it is kept.'),
-    h('label', { class: 'field file' }, 'Replay file', input), status, results);
+  render(h('h1', {}, t('Import a build from a replay')),
+    h('p', { class: 'muted' }, t('Pick a replay (.rec) and the page reads every player’s build order: what they ordered and when. Open one in the editor, adjust it and publish it to your profile.')),
+    h('p', { class: 'muted small' }, t('Your own replays are in {folder}. The file is read and deleted right away; nothing from it is kept.',
+      { folder: 'Documents\\My Games\\Company of Heroes 3\\playback' })),
+    h('label', { class: 'field file' }, t('Replay file'), input), status, results);
 }
 
 // ---------- contact ----------
 
-const CONTACT_KINDS = [['suggestion', 'Suggestion or build idea'], ['problem', 'Something is wrong'], ['other', 'Something else']];
+const CONTACT_KINDS = [['suggestion', t('Suggestion or build idea')], ['problem', t('Something is wrong')], ['other', t('Something else')]];
 let contactAnswer = null; // whether the message just sent left a contact (null: page opened directly)
 
 function contactSentPage() {
-  render(h('h1', {}, 'Thanks!'),
-    h('p', {}, 'Your message was sent. ',
-      contactAnswer === true ? 'I will answer at the contact you left.'
-        : contactAnswer === false ? 'You left no contact, so I cannot answer, but I will read it.' : ''),
-    h('a', { class: 'btn', href: '#/' }, 'Back to the builds'));
+  render(h('h1', {}, t('Thanks!')),
+    h('p', {}, t('Your message was sent.'), ' ',
+      contactAnswer === true ? t('I will answer at the contact you left.')
+        : contactAnswer === false ? t('You left no contact, so I cannot answer, but I will read it.') : ''),
+    h('a', { class: 'btn', href: '#/' }, t('Back to the builds')));
   contactAnswer = null;
 }
 
 function contactPage() {
   const kind = h('select', {}, CONTACT_KINDS.map(([value, label]) => h('option', { value }, label)));
-  const message = h('textarea', { rows: 7, maxlength: 2000, required: true, placeholder: 'What would you like to tell me?' });
-  const contact = h('input', { type: 'text', maxlength: 120, placeholder: 'Email, Discord or Steam name (optional)' });
+  const message = h('textarea', { rows: 7, maxlength: 2000, required: true, placeholder: t('What would you like to tell me?') });
+  const contact = h('input', { type: 'text', maxlength: 120, placeholder: t('Email, Discord or Steam name (optional)') });
   // Hidden from people (and from screen readers); bots fill every field and are ignored.
   const website = h('input', { type: 'text', name: 'website', tabindex: '-1', autocomplete: 'off', 'aria-hidden': 'true' });
   const count = h('span', { class: 'muted' }, '0 / 2000');
   const status = h('p', { class: 'muted', role: 'status' });
-  const send = h('button', { class: 'btn primary', type: 'submit' }, 'Send');
+  const send = h('button', { class: 'btn primary', type: 'submit' }, t('Send'));
   message.addEventListener('input', () => { count.textContent = `${message.value.length} / 2000`; });
 
   const form = h('form', {
@@ -1608,12 +1621,12 @@ function contactPage() {
       e.preventDefault();
       if (message.value.trim().length < 10) {
         status.className = 'error';
-        status.textContent = 'Write at least 10 characters.';
+        status.textContent = t('Write at least 10 characters.');
         return;
       }
       send.disabled = true;
       status.className = 'muted';
-      status.textContent = 'Sending…';
+      status.textContent = t('Sending…');
       try {
         await api('/api/contact', {
           method: 'POST',
@@ -1625,20 +1638,20 @@ function contactPage() {
       } catch (error) {
         send.disabled = false;
         status.className = 'error';
-        status.textContent = error.status === 429 ? 'Too many messages from this network. Try again in an hour.' : error.message;
+        status.textContent = error.status === 429 ? t('Too many messages from this network. Try again in an hour.') : error.message;
       }
     },
   },
-    h('label', { class: 'field' }, 'About', kind),
-    h('label', { class: 'field' }, 'Message', message, count),
-    h('label', { class: 'field' }, 'How to answer you', contact),
+    h('label', { class: 'field' }, t('About'), kind),
+    h('label', { class: 'field' }, t('Message'), message, count),
+    h('label', { class: 'field' }, t('How to answer you'), contact),
     h('label', { class: 'trap', 'aria-hidden': 'true' }, 'Website', website),
-    h('p', { class: 'muted small' }, 'Only the site owner reads messages. What you write and the contact you leave are kept only to read and answer it; leave the contact empty to stay anonymous. Your address is not stored.'),
-    h('div', { class: 'actions' }, send, h('a', { class: 'btn', href: '#/' }, 'Cancel')),
+    h('p', { class: 'muted small' }, t('Only the site owner reads messages. What you write and the contact you leave are kept only to read and answer it; leave the contact empty to stay anonymous. Your address is not stored.')),
+    h('div', { class: 'actions' }, send, h('a', { class: 'btn', href: '#/' }, t('Cancel'))),
     status);
 
-  render(h('h1', {}, 'Contact'),
-    h('p', { class: 'muted' }, 'Ideas for builds, something broken, or anything about the site.'),
+  render(h('h1', {}, t('Contact')),
+    h('p', { class: 'muted' }, t('Ideas for builds, something broken, or anything about the site.')),
     form);
   message.focus();
 }
@@ -1673,8 +1686,8 @@ async function route() {
       await editorPage({ id: parts[1] });
     } else await listPage();
   } catch (error) {
-    app.replaceChildren(h('p', { class: 'error' }, error.status === 404 ? 'This page does not exist (or was deleted).' : error.message),
-      h('a', { href: '#/' }, 'Back to the builds'));
+    app.replaceChildren(h('p', { class: 'error' }, error.status === 404 ? t('This page does not exist (or was deleted).') : error.message),
+      h('a', { href: '#/' }, t('Back to the builds')));
   }
   window.scrollTo(0, 0);
 }
@@ -1696,5 +1709,14 @@ speechSynthesis.getVoices();
 async function loadSite() {
   try { site = { ...site, ...(await api('/api/site')) }; } catch { }
 }
+/** The header's language picker (the page is loaded again in the chosen one) and index.html's fixed text. */
+function setupLanguage() {
+  translatePage();
+  const select = document.getElementById('ui-language');
+  if (!select) return;
+  select.replaceChildren(...LANGUAGES.map(l => h('option', { value: l.code, selected: l.code === uiLanguage, lang: l.html }, l.name)));
+  select.addEventListener('change', () => { chooseLanguage(select.value); location.reload(); });
+}
+setupLanguage();
 // Who is logged in first: the editor and the build page depend on it.
 Promise.all([loadMe(), loadSite()]).finally(route);

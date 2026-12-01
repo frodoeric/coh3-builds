@@ -60,10 +60,94 @@ export function resolveChoices(steps, opponent) {
   });
 }
 
-const FACTION_NAMES = {
-  AfrikaKorps: ['DAK', 'DAK'], Wehrmacht: ['Wehrmacht', 'Wehrmacht'],
-  Americans: ['Americans', 'americanos'], British: ['British', 'britânicos'],
+// What the voice says, per voice language (the first two letters of "pt-BR"). Unit, building and upgrade names stay the
+// game's (English) names; around them, each language says "build X", "in 10 seconds" and the choice conditions its own way.
+// The conditions of English and Portuguese come from the server (BuildChoices.Signals); the others are here.
+const ruSeconds = n => n % 10 === 1 && n % 100 !== 11 ? 'секунду'
+  : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'секунды' : 'секунд';
+const PHRASES = {
+  en: {
+    when: s => s <= 0 ? 'Now' : s === 1 ? 'In 1 second' : `In ${s} seconds`,
+    count: (n, name) => `${n} ${name}`, build: x => `build ${x}`, research: x => `research ${x}`, unlock: x => `unlock ${x}`,
+    equip: (upgrade, squad) => `${upgrade} on ${squad}`, against: f => `against ${f}`,
+    factions: { AfrikaKorps: 'DAK', Wehrmacht: 'Wehrmacht', Americans: 'Americans', British: 'British' },
+    sample: 'In 10 seconds: 2 Infantry Section. If you see light vehicles, Boys Anti-tank Rifle on Infantry Section. Otherwise, save the munitions.',
+  },
+  pt: {
+    when: s => s <= 0 ? 'Agora' : s === 1 ? 'Em 1 segundo' : `Em ${s} segundos`,
+    count: (n, name) => `${n} ${name}`, build: x => `construir ${x}`, research: x => `pesquisar ${x}`, unlock: x => `desbloquear ${x}`,
+    equip: (upgrade, squad) => `equipar ${squad} com ${upgrade}`, against: f => `contra ${f}`,
+    factions: { AfrikaKorps: 'DAK', Wehrmacht: 'Wehrmacht', Americans: 'americanos', British: 'britânicos' },
+    sample: 'Em 10 segundos: 2 Infantry Section. Se vir veículos leves, equipar Infantry Section com Boys Anti-tank Rifle. Senão, guarde a munição.',
+  },
+  de: {
+    when: s => s <= 0 ? 'Jetzt' : s === 1 ? 'In 1 Sekunde' : `In ${s} Sekunden`,
+    count: (n, name) => `${n} ${name}`, build: x => `${x} bauen`, research: x => `${x} erforschen`, unlock: x => `${x} freischalten`,
+    equip: (upgrade, squad) => `${squad} mit ${upgrade} ausrüsten`, against: f => `gegen ${f}`,
+    factions: { AfrikaKorps: 'DAK', Wehrmacht: 'Wehrmacht', Americans: 'Amerikaner', British: 'Briten' },
+    signals: {
+      lightVehicles: 'wenn du leichte Fahrzeuge siehst', armor: 'wenn du Panzer siehst', earlyMachineGun: 'wenn er mit einem MG eröffnet',
+      machineGunHolds: 'wenn ein MG die Mitte blockiert', infantry: 'wenn er fast nur Infanterie spielt', entrenched: 'wenn er sich eingräbt',
+      aggressive: 'wenn er dich früh angreift', artillery: 'wenn er Artillerie oder Mörser einsetzt', openMap: 'wenn die Karte offen ist', otherwise: 'sonst',
+    },
+    sample: 'In 10 Sekunden: 2 Infantry Section. Wenn du leichte Fahrzeuge siehst, Infantry Section mit Boys Anti-tank Rifle ausrüsten. Sonst Munition sparen.',
+  },
+  ru: {
+    when: s => s <= 0 ? 'Сейчас' : `Через ${s} ${ruSeconds(s)}`,
+    count: (n, name) => `${n} ${name}`, build: x => `построить ${x}`, research: x => `исследовать ${x}`, unlock: x => `открыть ${x}`,
+    equip: (upgrade, squad) => `${squad}: улучшение ${upgrade}`, against: f => `против ${f}`,
+    factions: { AfrikaKorps: 'DAK', Wehrmacht: 'вермахта', Americans: 'американцев', British: 'британцев' },
+    signals: {
+      lightVehicles: 'если видишь лёгкую технику', armor: 'если видишь танки', earlyMachineGun: 'если он начинает с пулемёта',
+      machineGunHolds: 'если пулемёт держит центр', infantry: 'если у него почти одна пехота', entrenched: 'если он окопался',
+      aggressive: 'если он рано атакует', artillery: 'если он использует артиллерию или миномёты', openMap: 'если карта открытая', otherwise: 'иначе',
+    },
+    sample: 'Через 10 секунд: 2 Infantry Section. Если видишь лёгкую технику, Infantry Section: улучшение Boys Anti-tank Rifle. Иначе береги боеприпасы.',
+  },
+  ja: {
+    when: s => s <= 0 ? '今' : `${s}秒後`,
+    count: (n, name) => `${name}を${n}つ`, build: x => `${x}を建設`, research: x => `${x}を研究`, unlock: x => `${x}をアンロック`,
+    equip: (upgrade, squad) => `${squad}に${upgrade}を装備`, against: f => `${f}相手`,
+    factions: { AfrikaKorps: 'DAK', Wehrmacht: '国防軍', Americans: 'アメリカ軍', British: 'イギリス軍' },
+    signals: {
+      lightVehicles: '軽車両が見えたら', armor: '戦車が見えたら', earlyMachineGun: '機関銃で始めてきたら', machineGunHolds: '機関銃が中央を押さえたら',
+      infantry: 'ほぼ歩兵だけなら', entrenched: '守りを固めてきたら', aggressive: 'ラッシュしてきたら', artillery: '砲兵や迫撃砲を使ってきたら',
+      openMap: 'マップが開けていたら', otherwise: 'それ以外なら',
+    },
+    sample: '10秒後、Infantry Sectionを2つ。軽車両が見えたら、Infantry SectionにBoys Anti-tank Rifleを装備。それ以外なら、弾薬を温存。',
+    comma: '、', stop: '。', colon: '、',
+  },
+  ko: {
+    when: s => s <= 0 ? '지금' : `${s}초 후`,
+    count: (n, name) => `${name} ${n}개`, build: x => `${x} 건설`, research: x => `${x} 연구`, unlock: x => `${x} 잠금 해제`,
+    equip: (upgrade, squad) => `${squad}에 ${upgrade} 장착`, against: f => `${f} 상대`,
+    factions: { AfrikaKorps: 'DAK', Wehrmacht: '국방군', Americans: '미군', British: '영국군' },
+    signals: {
+      lightVehicles: '경차량이 보이면', armor: '전차가 보이면', earlyMachineGun: '기관총으로 시작하면', machineGunHolds: '기관총이 중앙을 막으면',
+      infantry: '거의 보병만 쓰면', entrenched: '방어를 굳히면', aggressive: '초반에 몰아치면', artillery: '포병이나 박격포를 쓰면',
+      openMap: '맵이 트여 있으면', otherwise: '아니면',
+    },
+    sample: '10초 후: Infantry Section 2개. 경차량이 보이면, Infantry Section에 Boys Anti-tank Rifle 장착. 아니면, 탄약을 아끼세요.',
+  },
+  zh: {
+    when: s => s <= 0 ? '现在' : `${s}秒后`,
+    count: (n, name) => `${n}个${name}`, build: x => `建造${x}`, research: x => `研究${x}`, unlock: x => `解锁${x}`,
+    equip: (upgrade, squad) => `给${squad}装备${upgrade}`, against: f => `对阵${f}`,
+    factions: { AfrikaKorps: 'DAK', Wehrmacht: '国防军', Americans: '美军', British: '英军' },
+    signals: {
+      lightVehicles: '如果看到轻型车辆', armor: '如果看到坦克', earlyMachineGun: '如果对方先出机枪', machineGunHolds: '如果机枪封锁了中路',
+      infantry: '如果对方几乎全是步兵', entrenched: '如果对方固守', aggressive: '如果对方早期猛攻', artillery: '如果对方使用火炮或迫击炮',
+      openMap: '如果地图开阔', otherwise: '否则',
+    },
+    sample: '10秒后：2个Infantry Section。如果看到轻型车辆，给Infantry Section装备Boys Anti-tank Rifle。否则，节省弹药。',
+    comma: '，', stop: '。', colon: '：',
+  },
 };
+
+/** The phrases of a voice language ("de-DE" → German); English for one the alarm does not have. */
+export const phrasesFor = language => PHRASES[String(language ?? '').slice(0, 2).toLowerCase()] ?? PHRASES.en;
+const comma = p => p.comma ?? ', ';
+const stop = p => p.stop ?? '. ';
 
 // Spoken names drop what the listener already knows, so "Vickers Machine Gun Team" is "Vickers" and
 // "Bishop Self-propelled Artillery" is "Bishop": shorter phrases, and less English for a Portuguese voice.
@@ -88,48 +172,48 @@ function strip(name, suffixes) {
 
 export const spokenUnit = name => strip(name, UNIT_SUFFIXES);
 
-/** What to say for one thing (unit, building, upgrade, text). pt = Portuguese. */
-export function what(thing, pt) {
-  if (thing.kind === 'note') return (pt && thing.namePt) || thing.name; // the author's own words, read as written
-  if (thing.kind === 'building') return `${pt ? 'construir' : 'build'} ${thing.name}`;
-  if (thing.kind === 'upgrade' && thing.squad) {
-    const upgrade = strip(thing.name, [' Package']);
-    return pt ? `equipar ${spokenUnit(thing.squad)} com ${upgrade}` : `${upgrade} on ${spokenUnit(thing.squad)}`;
-  }
+/** What to say for one thing (unit, building, upgrade, text), with a voice language's phrases. */
+export function what(thing, phrases) {
+  // The author's own words, read as written (its Portuguese version, when it has one, for the Portuguese voice).
+  if (thing.kind === 'note') return (phrases === PHRASES.pt && thing.namePt) || thing.name;
+  if (thing.kind === 'building') return phrases.build(thing.name);
+  if (thing.kind === 'upgrade' && thing.squad) return phrases.equip(strip(thing.name, [' Package']), spokenUnit(thing.squad));
   if (thing.kind === 'upgrade') {
     const unlock = /^unlock\s+/i.exec(thing.name);
-    if (unlock) return `${pt ? 'desbloquear' : 'unlock'} ${strip(thing.name.slice(unlock[0].length).replace(/^Towed\s+/i, ''), UNLOCK_SUFFIXES)}`;
-    return `${pt ? 'pesquisar' : 'research'} ${thing.name}`;
+    if (unlock) return phrases.unlock(strip(thing.name.slice(unlock[0].length).replace(/^Towed\s+/i, ''), UNLOCK_SUFFIXES));
+    return phrases.research(thing.name);
   }
   const name = spokenUnit(thing.name);
-  return (thing.quantity || 1) > 1 ? `${thing.quantity} ${name}` : name;
+  return (thing.quantity || 1) > 1 ? phrases.count(thing.quantity, name) : name;
 }
 
-function condition(option, signals, pt) {
+/** "against DAK, if you see light vehicles". signals = the server's { id: [English, Portuguese] }. */
+function condition(option, signals, phrases) {
   const parts = [];
-  if (option.vsFaction) parts.push(`${pt ? 'contra' : 'against'} ${(FACTION_NAMES[option.vsFaction] || [option.vsFaction])[pt ? 1 : 0]}`);
-  if (option.if) parts.push((signals[option.if] || [option.if, option.if])[pt ? 1 : 0]);
-  return parts.join(', ');
+  if (option.vsFaction) parts.push(phrases.against(phrases.factions[option.vsFaction] ?? option.vsFaction));
+  if (option.if) {
+    const server = signals[option.if] ?? [option.if, option.if];
+    parts.push(phrases.signals?.[option.if] ?? (phrases === PHRASES.pt ? server[1] : server[0]));
+  }
+  return parts.join(comma(phrases));
 }
 
 const sentence = text => {
-  const t = text.trim().replace(/[.!?;:,]+$/, '');
+  const t = text.trim().replace(/[.!?;:,。、，：]+$/, '');
   return t.charAt(0).toUpperCase() + t.slice(1);
 };
 
 /** The sentences for a step: one per option of a choice ("If you see tanks, Crusader II."), so the voice pauses between them. */
-function sentences(step, signals, pt) {
-  if (step.kind !== 'choice') return [sentence(what(step, pt))];
-  return step.options.map(o => sentence(`${condition(o, signals, pt)}, ${what(o, pt)}`));
+function sentences(step, signals, phrases) {
+  if (step.kind !== 'choice') return [sentence(what(step, phrases))];
+  return step.options.map(o => sentence(`${condition(o, signals, phrases)}${comma(phrases)}${what(o, phrases)}`));
 }
 
-export const spoken = (step, signals, pt) => sentences(step, signals, pt).join('. ');
+export const spoken = (step, signals, phrases) => sentences(step, signals, phrases).join(stop(phrases));
 
-export function warningText(steps, secondsLeft, signals, pt) {
-  const things = steps.flatMap(s => sentences(s, signals, pt)).join('. ');
-  const seconds = Math.round(secondsLeft);
-  if (pt) return `${seconds <= 0 ? 'Agora' : seconds === 1 ? 'Em 1 segundo' : `Em ${seconds} segundos`}: ${things}.`;
-  return `${seconds <= 0 ? 'Now' : seconds === 1 ? 'In 1 second' : `In ${seconds} seconds`}: ${things}.`;
+export function warningText(steps, secondsLeft, signals, phrases) {
+  const things = steps.flatMap(s => sentences(s, signals, phrases)).join(stop(phrases));
+  return `${phrases.when(Math.round(secondsLeft))}${phrases.colon ?? ': '}${things}${stop(phrases).trim()}`;
 }
 
 const sameLanguage = (voice, language) => voice.lang.replace('_', '-').toLowerCase() === language.toLowerCase();
@@ -144,11 +228,7 @@ export function voicesFor(language) {
 }
 
 /** The line the "Test voice" buttons say: a warning with a choice, as the alarm says them. */
-export function sampleLine(pt) {
-  return pt
-    ? 'Em 10 segundos: 2 Infantry Section. Se vir veículos leves, equipar Infantry Section com Boys Anti-tank Rifle. Senão, guarde a munição.'
-    : 'In 10 seconds: 2 Infantry Section. If you see light vehicles, Boys Anti-tank Rifle on Infantry Section. Otherwise, save the munitions.';
-}
+export const sampleLine = phrases => phrases.sample;
 
 // One audio context for the page: browsers allow sound only after a click, and only a few contexts.
 let sharedAudio = null;
@@ -168,7 +248,7 @@ export class BuildAlarm {
   constructor({ steps, signals, language, voiceName = '', volume = 1, leadSeconds, onChange }) {
     this.steps = steps;
     this.signals = signals;
-    this.language = language; // 'pt-BR' or 'en-US'
+    this.language = language; // a voice language: 'en-US', 'pt-BR', 'de-DE'...
     this.voiceName = voiceName; // '' = the best voice for the language (voicesFor)
     this.volume = volume; // 0 to 1, for the voice and the beeps alike
     this.leadSeconds = leadSeconds;
@@ -180,7 +260,7 @@ export class BuildAlarm {
     this.audio = null;
   }
 
-  get pt() { return this.language.startsWith('pt'); }
+  get phrases() { return phrasesFor(this.language); }
 
   elapsed() { return this.running ? (performance.now() - this.startedAt) / 1000 : 0; }
 
@@ -239,7 +319,7 @@ export class BuildAlarm {
       }
     });
     if (warnings.length > 0) {
-      this.say(warningText(warnings, Math.min(...warnings.map(s => s.at)) - elapsed, this.signals, this.pt));
+      this.say(warningText(warnings, Math.min(...warnings.map(s => s.at)) - elapsed, this.signals, this.phrases));
     } else if (beep) {
       this.beep();
     }
@@ -255,7 +335,7 @@ export class BuildAlarm {
     this.audio = audioContext();
     speechSynthesis.cancel();
     this.beep();
-    this.say(sampleLine(this.pt));
+    this.say(sampleLine(this.phrases));
   }
 
   say(text) {
