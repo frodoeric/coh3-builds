@@ -7,6 +7,7 @@
 export const LANGUAGES = [
   { code: 'en', name: 'English', voice: 'en-US', html: 'en' },
   { code: 'pt', name: 'Português', voice: 'pt-BR', html: 'pt-BR' },
+  { code: 'es', name: 'Español', voice: 'es-ES', html: 'es' },
   { code: 'de', name: 'Deutsch', voice: 'de-DE', html: 'de' },
   { code: 'ru', name: 'Русский', voice: 'ru-RU', html: 'ru' },
   { code: 'ja', name: '日本語', voice: 'ja-JP', html: 'ja' },

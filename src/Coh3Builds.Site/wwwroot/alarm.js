@@ -80,6 +80,18 @@ const PHRASES = {
     factions: { AfrikaKorps: 'DAK', Wehrmacht: 'Wehrmacht', Americans: 'americanos', British: 'britânicos' },
     sample: 'Em 10 segundos: 2 Infantry Section. Se vir veículos leves, equipar Infantry Section com Boys Anti-tank Rifle. Senão, guarde a munição.',
   },
+  es: {
+    when: s => s <= 0 ? 'Ahora' : s === 1 ? 'En 1 segundo' : `En ${s} segundos`,
+    count: (n, name) => `${n} ${name}`, build: x => `construir ${x}`, research: x => `investigar ${x}`, unlock: x => `desbloquear ${x}`,
+    equip: (upgrade, squad) => `equipar ${squad} con ${upgrade}`, against: f => `contra ${f}`,
+    factions: { AfrikaKorps: 'DAK', Wehrmacht: 'Wehrmacht', Americans: 'estadounidenses', British: 'británicos' },
+    signals: {
+      lightVehicles: 'si ves vehículos ligeros', armor: 'si ves tanques', earlyMachineGun: 'si abre con ametralladora',
+      machineGunHolds: 'si una ametralladora bloquea el centro', infantry: 'si va casi solo con infantería', entrenched: 'si se atrinchera',
+      aggressive: 'si te ataca pronto', artillery: 'si usa artillería o morteros', openMap: 'si el mapa es abierto', otherwise: 'si no',
+    },
+    sample: 'En 10 segundos: 2 Infantry Section. Si ves vehículos ligeros, equipar Infantry Section con Boys Anti-tank Rifle. Si no, guarda la munición.',
+  },
   de: {
     when: s => s <= 0 ? 'Jetzt' : s === 1 ? 'In 1 Sekunde' : `In ${s} Sekunden`,
     count: (n, name) => `${n} ${name}`, build: x => `${x} bauen`, research: x => `${x} erforschen`, unlock: x => `${x} freischalten`,

@@ -230,13 +230,13 @@ de cada script na página para o navegador nunca usar uma cópia velha.
   this build" de um replay põe o mapa do replay. Nenhum build de base é de um mapa só (nenhum cita Ancona Railyard ou
   outro mapa), então nenhum tem `"map"`.
 - **Teste de voz no cabeçalho**: botão "🔊 Test voice" no topo de todas as páginas (`index.html`; no celular só o 🔊) abre
-  um painel com Voice language (os 7 idiomas do site), Voice (a mesma lista e preferência por idioma do alarme), **Volume** (0–100%,
+  um painel com Voice language (os 8 idiomas do site), Voice (a mesma lista e preferência por idioma do alarme), **Volume** (0–100%,
   `prefs.volume`, padrão 100) e "▶ Play", que dá os dois bipes e fala a frase de exemplo (`sampleLine` no `alarm.js`). O
   alarme usa o mesmo volume na fala (`SpeechSynthesisUtterance.volume`) e nos bipes (ganho do WebAudio; 0 = sem bipe). O
   "Test voice" da página do build usa o mesmo código (`playSample`/`BuildAlarm.sample`); mudar idioma, voz ou volume no
   painel com o alarme tocando vale na hora, sem reiniciar (`onVoicePrefs`). Um só `AudioContext` por página
   (`audioContext()`). Fecha com ×, Esc ou clique fora.
-- **Idiomas do site** (`i18n.js`): English, Português, Deutsch, Русский, 日本語, 한국어, 中文. O texto em inglês fica no código e
+- **Idiomas do site** (`i18n.js`): English, Português, Español, Deutsch, Русский, 日本語, 한국어, 中文. O texto em inglês fica no código e
   **é a chave**: `t('Best: {name}', { name })`, `tn(n, 'um', 'outros')` (`{n}` é o número); cada outro idioma é
   `wwwroot/i18n/<código>.json` (`{"texto em inglês": "tradução"}`), carregado antes de desenhar a página (`await
   initLanguage()` no topo do `app.js`). Texto que falta no arquivo sai em inglês. **Idioma**: o escolhido no seletor do
@@ -247,13 +247,13 @@ de cada script na página para o navegador nunca usar uma cópia velha.
   upgrades, battlegroups, DAK, Wehrmacht). O que fica **gravado** no build continua em inglês (`source` "Imported from a
   replay"/"From X" é traduzido só na tela, `sourceLabel`). **Versão**: `i18n.js` entra na cadeia do `AssetVersions`
   (`from './i18n.js'`), o hash inclui os `i18n/*.json`, e o `i18n.js` pede o JSON com o mesmo `?v=`. **Texto novo na
-  página**: escrever em inglês com `t()` e pôr a tradução nos 6 arquivos (texto sem tradução aparece em inglês).
+  página**: escrever em inglês com `t()` e pôr a tradução nos 7 arquivos (texto sem tradução aparece em inglês).
 - **Alarme no navegador** (`alarm.js`, porta do alarme desktop original): `speechSynthesis` e bipes por WebAudio. Cada
   unidade de um passo é pedida um tempo de build depois da anterior (30 s se desconhecido). **Voz**: `voicesFor` põe
   primeiro as neurais ("Natural"/"Online", Edge), depois as do Google (Chrome), por último as do Windows. Seletor
   "Voice" lembrado por idioma (`prefs.voices`). **Idioma padrão da voz = o do site** (`voiceOf`), enquanto o visitante
   não escolher outro; as preferências (`coh3-build-prefs`) guardam **só o que o visitante escolheu** (versão `v: 2` apaga
-  uma vez o idioma salvo antes disso). **Frases por idioma** (`PHRASES` no `alarm.js`: en, pt, de, ru, ja, ko, zh;
+  uma vez o idioma salvo antes disso). **Frases por idioma** (`PHRASES` no `alarm.js`: en, pt, es, de, ru, ja, ko, zh;
   `phrasesFor("de-DE")`): "Em 10 segundos", "construir X", "pesquisar X", "desbloquear X", quantidade, facções e as
   condições das escolhas (en/pt vêm do servidor, `BuildChoices.Signals`; as outras ficam no `alarm.js`). Russo com as 3
   formas do plural ("секунду/секунды/секунд"). Nomes de unidade ficam em inglês (são os do jogo). Uma por opção de
