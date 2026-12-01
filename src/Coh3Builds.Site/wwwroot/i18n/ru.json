@@ -375,5 +375,7 @@
   "✎ Write a text…": "✎ Написать текст…",
   "✓ confirmed": "✓ подтверждена",
   "📱 Best on your phone": "📱 Лучше всего на телефоне",
-  "🔊": "🔊"
+  "🔊": "🔊",
+  "Move the timer to this step": "Перевести таймер на этот шаг",
+  "While the alarm runs, click the step you are on to move the timer there.": "Пока идёт таймер, нажми на шаг, на котором ты сейчас, чтобы перевести таймер туда."
 }

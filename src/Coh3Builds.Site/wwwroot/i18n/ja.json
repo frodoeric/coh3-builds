@@ -375,5 +375,7 @@
   "✎ Write a text…": "✎ テキストを書く…",
   "✓ confirmed": "✓ 確認済み",
   "📱 Best on your phone": "📱 スマートフォン推奨",
-  "🔊": "🔊"
+  "🔊": "🔊",
+  "Move the timer to this step": "タイマーをこのステップに移動",
+  "While the alarm runs, click the step you are on to move the timer there.": "アラーム作動中は、今いるステップをクリックするとタイマーがそこへ移動します。"
 }

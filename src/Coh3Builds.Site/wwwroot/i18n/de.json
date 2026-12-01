@@ -375,5 +375,7 @@
   "✎ Write a text…": "✎ Text schreiben…",
   "✓ confirmed": "✓ bestätigt",
   "📱 Best on your phone": "📱 Am besten auf dem Handy",
-  "🔊": "🔊"
+  "🔊": "🔊",
+  "Move the timer to this step": "Timer auf diesen Schritt setzen",
+  "While the alarm runs, click the step you are on to move the timer there.": "Während der Alarm läuft, klick auf den Schritt, bei dem du gerade bist, um den Timer dorthin zu setzen."
 }

@@ -99,6 +99,8 @@ input.search { background: var(--surface); border: 1px solid var(--line); border
 .step { display: flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
 .step .time { font-variant-numeric: tabular-nums; font-weight: 650; width: 46px; }
 .step.done { opacity: .45; }
+.steps.live .step { cursor: pointer; }
+.steps.live .step:hover, .steps.live .step:focus-visible { border-color: var(--accent); opacity: 1; outline: none; }
 .step.next { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
 .player { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px; position: sticky; top: 70px; display: flex; flex-direction: column; gap: 10px; }
 .clock { font-size: 48px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: center; line-height: 1; }
