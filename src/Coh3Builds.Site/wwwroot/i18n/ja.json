@@ -377,5 +377,8 @@
   "📱 Best on your phone": "📱 スマートフォン推奨",
   "🔊": "🔊",
   "Move the timer to this step": "タイマーをこのステップに移動",
-  "While the alarm runs, click the step you are on to move the timer there.": "アラーム作動中は、今いるステップをクリックするとタイマーがそこへ移動します。"
+  "While the alarm runs, click the step you are on to move the timer there.": "アラーム作動中は、今いるステップをクリックするとタイマーがそこへ移動します。",
+  "{n} view": "{n}回表示",
+  "{n} views": "{n}回表示",
+  "How many times players opened this build (once a day each)": "プレイヤーがこのビルドを開いた回数(1人1日1回まで)"
 }

@@ -377,5 +377,8 @@
   "📱 Best on your phone": "📱 휴대폰에서 가장 좋아요",
   "🔊": "🔊",
   "Move the timer to this step": "타이머를 이 단계로 이동",
-  "While the alarm runs, click the step you are on to move the timer there.": "알람이 돌아가는 동안 지금 진행 중인 단계를 클릭하면 타이머가 그곳으로 이동해요."
+  "While the alarm runs, click the step you are on to move the timer there.": "알람이 돌아가는 동안 지금 진행 중인 단계를 클릭하면 타이머가 그곳으로 이동해요.",
+  "{n} view": "조회 {n}회",
+  "{n} views": "조회 {n}회",
+  "How many times players opened this build (once a day each)": "플레이어가 이 빌드를 연 횟수 (1인당 하루 한 번)"
 }

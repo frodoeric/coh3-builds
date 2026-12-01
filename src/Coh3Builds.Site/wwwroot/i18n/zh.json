@@ -377,5 +377,8 @@
   "📱 Best on your phone": "📱 手机上体验最佳",
   "🔊": "🔊",
   "Move the timer to this step": "将计时器跳到此步骤",
-  "While the alarm runs, click the step you are on to move the timer there.": "计时器运行时，点击你当前所在的步骤，计时器就会跳到那里。"
+  "While the alarm runs, click the step you are on to move the timer there.": "计时器运行时，点击你当前所在的步骤，计时器就会跳到那里。",
+  "{n} view": "{n} 次浏览",
+  "{n} views": "{n} 次浏览",
+  "How many times players opened this build (once a day each)": "玩家打开此出兵顺序的次数（每人每天计一次）"
 }

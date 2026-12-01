@@ -101,6 +101,9 @@ builder.Services.AddRateLimiter(options =>
     // "Started this build" counts (once per visitor, build and day in the store): a player starts a few alarms an evening.
     options.AddPolicy("uses", context => RateLimitPartition.GetFixedWindowLimiter(Network(context),
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(10) }));
+    // Page views (once per visitor, build and day in the store): someone browsing opens many builds.
+    options.AddPolicy("views", context => RateLimitPartition.GetFixedWindowLimiter(Network(context),
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(10) }));
     // Likes and unlikes are lighter, but still capped so a script cannot flip them all day.
     options.AddPolicy("likes", context => RateLimitPartition.GetFixedWindowLimiter(Network(context),
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(10) }));
@@ -578,6 +581,15 @@ app.MapPost("/api/builds/{id}/use", (string id, HttpRequest request) =>
     var (result, uses) = store.Use(id, visitor, DateTimeOffset.UtcNow);
     return result == UseResult.NotFound ? Results.NotFound() : Results.Ok(new { uses, counted = result == UseResult.Counted });
 }).RequireRateLimiting("uses");
+
+// The build page says once per load that it was opened; counted once per visitor, build and UTC day.
+app.MapPost("/api/builds/{id}/view", (string id, HttpRequest request) =>
+{
+    if (Visitor(request) is not { } visitor)
+        return BadVisitor();
+    var (result, views) = store.View(id, visitor, DateTimeOffset.UtcNow);
+    return result == UseResult.NotFound ? Results.NotFound() : Results.Ok(new { views, counted = result == UseResult.Counted });
+}).RequireRateLimiting("views");
 
 app.Run();
 
