@@ -44,7 +44,7 @@ public sealed record Build(
     string Id, string Title, string Author, string Faction, string? Battlegroup, string? VsFaction, string? Notes,
     IReadOnlyList<BuildStep> Steps, bool IsBase, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, int Likes = 0, BuildLoop? Loop = null,
     string? OwnerUsername = null, [property: System.Text.Json.Serialization.JsonIgnore] string? OwnerId = null,
-    string? Mode = null, string? Patch = null, string? Source = null, int Uses = 0, string? Map = null);
+    string? Mode = null, string? Patch = null, string? Source = null, int Uses = 0, string? Map = null, int Views = 0);
 
 /// <summary>
 /// Checks a build before it is saved: sizes, factions, and that every unit, building and upgrade

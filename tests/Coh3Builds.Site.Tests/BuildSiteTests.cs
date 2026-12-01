@@ -395,6 +395,24 @@ public abstract class BuildStoreContract
     }
 
     [SkippableFact]
+    public void A_page_view_counts_once_per_visitor_build_and_day_apart_from_starts()
+    {
+        var store = NewStore();
+        var (build, _) = store.Create(Input(), Now);
+        Assert.Equal(0, store.Get(build.Id)!.Views);
+
+        Assert.Equal((UseResult.Counted, 1), store.View(build.Id, "visitor-aaaaaaaaaaaa", Now));
+        Assert.Equal((UseResult.AlreadyCounted, 1), store.View(build.Id, "visitor-aaaaaaaaaaaa", Now.AddHours(11)));
+        // A start by the same visitor the same day is its own count, and does not spend the view.
+        Assert.Equal((UseResult.Counted, 1), store.Use(build.Id, "visitor-aaaaaaaaaaaa", Now));
+        Assert.Equal((UseResult.Counted, 2), store.View(build.Id, "visitor-bbbbbbbbbbbb", Now));
+        Assert.Equal((UseResult.Counted, 3), store.View(build.Id, "visitor-aaaaaaaaaaaa", Now.AddHours(12)));
+        Assert.Equal((UseResult.NotFound, 0), store.View("missing", "visitor-aaaaaaaaaaaa", Now));
+        var saved = store.Get(build.Id)!;
+        Assert.Equal((3, 1), (saved.Views, saved.Uses));
+    }
+
+    [SkippableFact]
     public void Most_used_sorts_by_starts_then_likes()
     {
         var store = NewStore();
@@ -1104,8 +1122,9 @@ public sealed class BuildStoreTests : BuildStoreContract, IDisposable
         var store = NewStore();
 
         var old = store.Get("old1")!;
-        Assert.Equal(("Old build", null, null, null, null, 0, null), (old.Title, old.Loop, old.Mode, old.Patch, old.Source, old.Uses, old.Map));
+        Assert.Equal(("Old build", null, null, null, null, 0, null, 0), (old.Title, old.Loop, old.Mode, old.Patch, old.Source, old.Uses, old.Map, old.Views));
         Assert.Equal(UseResult.Counted, store.Use("old1", "visitor-aaaaaaaaaaaa", Now).Result);
+        Assert.Equal(UseResult.Counted, store.View("old1", "visitor-aaaaaaaaaaaa", Now).Result);
         var (build, _) = store.Create(Input() with { Loop = new BuildLoop(1200, 180) }, Now);
         Assert.Equal(new BuildLoop(1200, 180), store.Get(build.Id)!.Loop);
     }

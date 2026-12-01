@@ -203,7 +203,11 @@ de cada script na página para o navegador nunca usar uma cópia velha.
   (`INTEGER NOT NULL DEFAULT 0`, `AddColumn` ganhou o tipo); Firestore em `builds/{id}/uses/{hash}` com `expiresAt` (dá
   para ligar uma política de TTL do Firestore nesse campo, grupo de coleções `uses`) + `FieldValue.Increment` no campo
   `uses`, na mesma transação. Apagar o build apaga os usos. "▶ used N×" nos cartões e na página (some com 0); a lista
-  ganhou a ordem "Most used" (`?sort=used`: usos, depois likes).
+  ganhou a ordem "Most used" (`?sort=used`: usos, depois likes). (d) **Visualizações** (pedido do dono): abrir a página
+  do build chama `POST /api/builds/{id}/view` uma vez por carregamento; conta igual aos usos (uma vez por visitante, build
+  e dia UTC; política `views`: 120/10 min por rede), pelo mesmo código (`CountOnce`): mesma tabela `uses_seen` / mesma
+  subcoleção `uses`, com a chave do hash começando por `view:` em vez de `use:` (`SeenKey`), e coluna/campo `views`.
+  "👁 N views" nos cartões e na página (some com 0; a página mostra já contando a visita).
 - **Builds incompletos e escolhas mais claras**: o passo de escolha ("se vir X, faça Y") tem ícone próprio, um "if"
   em cinza escuro (`--fork`; o garfo "⑂" saía minúsculo nas fontes do sistema), com tooltip "Choice: depends on what the opponent does" — antes era um "?" laranja que
   parecia unidade não reconhecida. Um passo cuja unidade/base/upgrade (ou opção de escolha) não existe no catálogo atual

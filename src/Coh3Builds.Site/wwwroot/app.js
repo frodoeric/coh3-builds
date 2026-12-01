@@ -392,6 +392,12 @@ const usesText = build => build.uses > 0
   ? h('span', { class: 'uses', title: t('How many times players started this build’s alarm (once a day each)') }, ` · ▶ ${t('used {n}×', { n: build.uses })}`)
   : null;
 
+/** "👁 34 views": how many visitors opened its page (once a day each); nothing at 0. */
+const viewsText = build => build.views > 0
+  ? h('span', { class: 'uses', title: t('How many times players opened this build (once a day each)') },
+      ` · 👁 ${tn(build.views, '{n} view', '{n} views')}`)
+  : null;
+
 /** Small chips with what a build is for (mode, faction, battlegroup, opponent), so the title only names the strategy. */
 function buildTags(build) {
   return h('div', { class: 'tags' },
@@ -575,7 +581,7 @@ function card(build, isTop = false) {
       isTop ? h('span', { class: 'badge-top' }, t('★ Top')) : null,
       h('span', { class: 'likes' + (build.likes > 0 ? ' some' : ''), title: tn(build.likes, '{n} like', '{n} likes') }, `♥ ${build.likes}`)),
     buildTags(build),
-    h('div', { class: 'meta' }, byline(build), usesText(build)),
+    h('div', { class: 'meta' }, byline(build), usesText(build), viewsText(build)),
     incompleteWarning(unknownSteps(build).size),
     h('div', { class: 'strip' }, build.steps.slice(0, 12).map(s => {
       const icon = iconFor(s, build.faction, true);
@@ -600,8 +606,12 @@ async function buildPage(id) {
   // The first Start of this page load tells the site the build was used (it counts once a day per visitor).
   let useSent = false;
   const usesEl = h('span');
-  const showUses = () => usesEl.replaceChildren(...[usesText(build)].filter(Boolean));
+  const showUses = () => usesEl.replaceChildren(...[usesText(build), viewsText(build)].filter(Boolean));
   showUses();
+  // Opening the page is a view (counted once a day per visitor); the count shown includes this one.
+  api(`/api/builds/${build.id}/view`, { method: 'POST', headers: { 'X-Visitor': visitorId() } })
+    .then(result => { if (result) { build.views = result.views; showUses(); } })
+    .catch(() => {});
   const startBtn = h('button', { class: 'btn primary big', onclick: () => {
     if (!alarm.running && !useSent) {
       useSent = true;

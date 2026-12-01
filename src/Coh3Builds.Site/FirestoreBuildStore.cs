@@ -398,28 +398,33 @@ public sealed partial class FirestoreBuildStore : IBuildStore
 
     // One document per visitor, build and day in builds/{id}/uses (id = keyed hash, nothing in the clear), with expiresAt
     // for a Firestore TTL policy to clear the old ones; the count itself is a field of the build, raised in the same transaction.
-    public (UseResult Result, int Uses) Use(string id, string visitorId, DateTimeOffset now)
+    // Starts and page views share the subcollection: the hashed key starts with "use:" or "view:".
+    public (UseResult Result, int Uses) Use(string id, string visitorId, DateTimeOffset now) => CountOnce(id, visitorId, now, "use", "uses");
+
+    public (UseResult Result, int Views) View(string id, string visitorId, DateTimeOffset now) => CountOnce(id, visitorId, now, "view", "views");
+
+    private (UseResult Result, int Count) CountOnce(string id, string visitorId, DateTimeOffset now, string kind, string field)
     {
         if (!ValidId(id))
             return (UseResult.NotFound, 0);
         var day = BuildStore.UseDay(now);
         var build = _builds.Document(id);
-        var seen = build.Collection("uses").Document(Keyed(BuildStore.UseKey(visitorId, id, day)));
+        var seen = build.Collection("uses").Document(Keyed(BuildStore.SeenKey(kind, visitorId, id, day)));
         return Wait(_db.RunTransactionAsync(async transaction =>
         {
             var doc = await transaction.GetSnapshotAsync(build);
             if (!doc.Exists)
                 return (UseResult.NotFound, 0);
-            var uses = (int)Num(doc, "uses");
+            var count = (int)Num(doc, field);
             if ((await transaction.GetSnapshotAsync(seen)).Exists)
-                return (UseResult.AlreadyCounted, uses);
+                return (UseResult.AlreadyCounted, count);
             transaction.Create(seen, new Dictionary<string, object>
             {
                 ["day"] = day,
                 ["expiresAt"] = Timestamp.FromDateTime(now.UtcDateTime.Date.AddDays(2)),
             });
-            transaction.Update(build, "uses", FieldValue.Increment(1));
-            return (UseResult.Counted, uses + 1);
+            transaction.Update(build, field, FieldValue.Increment(1));
+            return (UseResult.Counted, count + 1);
         }));
     }
 
@@ -469,6 +474,7 @@ public sealed partial class FirestoreBuildStore : IBuildStore
         fields["reports"] = 0;
         fields["likes"] = 0;
         fields["uses"] = 0;
+        fields["views"] = 0;
         fields["createdAt"] = Timestamp.FromDateTimeOffset(now);
         Wait(_builds.Document(id).CreateAsync(fields));
         return (Get(id)!, token);
@@ -667,5 +673,6 @@ public sealed partial class FirestoreBuildStore : IBuildStore
         Patch: Str(doc, "patch"),
         Source: Str(doc, "source"),
         Map: Str(doc, "map"),
-        Uses: (int)Num(doc, "uses"));
+        Uses: (int)Num(doc, "uses"),
+        Views: (int)Num(doc, "views"));
 }

@@ -377,5 +377,8 @@
   "📱 Best on your phone": "📱 Am besten auf dem Handy",
   "🔊": "🔊",
   "Move the timer to this step": "Timer auf diesen Schritt setzen",
-  "While the alarm runs, click the step you are on to move the timer there.": "Während der Alarm läuft, klick auf den Schritt, bei dem du gerade bist, um den Timer dorthin zu setzen."
+  "While the alarm runs, click the step you are on to move the timer there.": "Während der Alarm läuft, klick auf den Schritt, bei dem du gerade bist, um den Timer dorthin zu setzen.",
+  "{n} view": "{n} Aufruf",
+  "{n} views": "{n} Aufrufe",
+  "How many times players opened this build (once a day each)": "Wie oft Spieler diesen Build geöffnet haben (höchstens einmal pro Tag und Spieler)"
 }

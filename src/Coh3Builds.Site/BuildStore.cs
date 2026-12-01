@@ -40,6 +40,9 @@ public interface IBuildStore
     /// <summary>Counts that a visitor started the build's alarm: at most once per visitor, build and UTC day. Only a keyed
     /// hash of visitor + build + day is kept (never the visitor id). Returns the build's count after it.</summary>
     (UseResult Result, int Uses) Use(string id, string visitorId, DateTimeOffset now);
+    /// <summary>Counts that a visitor opened the build's page, the same way as <see cref="Use"/>: at most once per visitor,
+    /// build and UTC day, only a keyed hash kept. Returns the build's view count after it.</summary>
+    (UseResult Result, int Views) View(string id, string visitorId, DateTimeOffset now);
 
     // ---- accounts (see Accounts.cs) ----
     /// <summary>A new account; null when the username or the email is taken (case does not matter for either). The email
@@ -189,6 +192,7 @@ public sealed class BuildStore : IBuildStore
                 build_id TEXT NOT NULL,
                 saved_at TEXT NOT NULL,
                 PRIMARY KEY (account_id, build_id));
+            -- Who already counted today, for starts ("use:...") and page views ("view:..."): keyed hashes only.
             CREATE TABLE IF NOT EXISTS uses_seen (
                 key TEXT PRIMARY KEY,
                 build_id TEXT NOT NULL,
@@ -204,6 +208,7 @@ public sealed class BuildStore : IBuildStore
         AddColumn(connection, "source");
         AddColumn(connection, "uses", "INTEGER NOT NULL DEFAULT 0");
         AddColumn(connection, "map");
+        AddColumn(connection, "views", "INTEGER NOT NULL DEFAULT 0");
         // Emails came after accounts: older databases get the columns (SQLite cannot add a UNIQUE column, hence the index).
         AddColumn(connection, "email", table: "accounts");
         AddColumn(connection, "email_verified", "INTEGER NOT NULL DEFAULT 0", "accounts");
@@ -531,7 +536,13 @@ public sealed class BuildStore : IBuildStore
             Execute(connection, $"ALTER TABLE {table} ADD COLUMN {name} {type}");
     }
 
-    public (UseResult Result, int Uses) Use(string id, string visitorId, DateTimeOffset now)
+    public (UseResult Result, int Uses) Use(string id, string visitorId, DateTimeOffset now) => CountOnce(id, visitorId, now, "use", "uses");
+
+    public (UseResult Result, int Views) View(string id, string visitorId, DateTimeOffset now) => CountOnce(id, visitorId, now, "view", "views");
+
+    /// <summary>Raises the build's <paramref name="column"/> once per visitor, build and UTC day (<paramref name="kind"/>
+    /// keeps starts and views apart in uses_seen).</summary>
+    private (UseResult Result, int Count) CountOnce(string id, string visitorId, DateTimeOffset now, string kind, string column)
     {
         var day = UseDay(now);
         using var connection = Open();
@@ -546,27 +557,28 @@ public sealed class BuildStore : IBuildStore
         }
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = """
+        command.CommandText = $"""
             INSERT OR IGNORE INTO uses_seen (key, build_id, day) SELECT $key, $id, $day WHERE EXISTS (SELECT 1 FROM builds WHERE id = $id);
-            UPDATE builds SET uses = uses + 1 WHERE id = $id AND changes() = 1;
+            UPDATE builds SET {column} = {column} + 1 WHERE id = $id AND changes() = 1;
             """;
         command.Parameters.AddWithValue("$id", id);
         command.Parameters.AddWithValue("$day", day);
-        command.Parameters.AddWithValue("$key", Keyed(UseKey(visitorId, id, day)));
+        command.Parameters.AddWithValue("$key", Keyed(SeenKey(kind, visitorId, id, day)));
         var counted = command.ExecuteNonQuery() == 2; // the new day-entry and the count
         using var read = connection.CreateCommand();
         read.Transaction = transaction;
-        read.CommandText = "SELECT uses FROM builds WHERE id = $id";
+        read.CommandText = $"SELECT {column} FROM builds WHERE id = $id";
         read.Parameters.AddWithValue("$id", id);
-        var uses = read.ExecuteScalar();
+        var count = read.ExecuteScalar();
         transaction.Commit();
-        return uses is null ? (UseResult.NotFound, 0) : (counted ? UseResult.Counted : UseResult.AlreadyCounted, (int)(long)uses);
+        return count is null ? (UseResult.NotFound, 0) : (counted ? UseResult.Counted : UseResult.AlreadyCounted, (int)(long)count);
     }
 
     /// <summary>The UTC day a use counts in ("2026-11-29").</summary>
     internal static string UseDay(DateTimeOffset now) => now.UtcDateTime.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
 
-    internal static string UseKey(string visitorId, string buildId, string day) => $"use:{visitorId}:{buildId}:{day}";
+    /// <summary>What is hashed for "this visitor already counted today": kind = "use" (a start) or "view" (a page view).</summary>
+    internal static string SeenKey(string kind, string visitorId, string buildId, string day) => $"{kind}:{visitorId}:{buildId}:{day}";
 
     public CreatedCounts CountCreated(string network, DateTimeOffset since)
     {
@@ -846,7 +858,8 @@ public sealed class BuildStore : IBuildStore
                 Patch: Nullable("patch"),
                 Source: Nullable("source"),
                 Map: Nullable("map"),
-                Uses: (int)(long)reader["uses"]));
+                Uses: (int)(long)reader["uses"],
+                Views: (int)(long)reader["views"]));
         }
         return builds;
     }
