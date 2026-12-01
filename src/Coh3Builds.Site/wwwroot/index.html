@@ -14,21 +14,22 @@
   <header class="top">
     <a class="brand" href="#/"><img src="logo.png" alt="" width="36" height="36">CoH3 Build Alarm</a>
     <nav>
-      <a href="#/">Builds</a>
-      <a href="#/new" class="primary-link">New build</a>
+      <a href="#/" data-i18n>Builds</a>
+      <a href="#/new" class="primary-link" data-i18n>New build</a>
       <span class="voice-check">
         <button type="button" id="voice-test" class="voice-btn" aria-expanded="false" aria-controls="voice-panel"
-          title="Check the alarm's voice and volume">🔊<span class="label"> Test voice</span></button>
+          title="Check the alarm's voice and volume" data-i18n-title>🔊 <span class="label" data-i18n>Test voice</span></button>
       </span>
       <span id="account-nav" class="account-nav"></span>
+      <select id="ui-language" class="ui-language" aria-label="Site language" title="Site language" data-i18n-title></select>
     </nav>
   </header>
   <main id="app"><p class="muted">Loading…</p></main>
   <footer class="foot">
-    <p class="made">Made by <a href="https://github.com/frodoeric" rel="noopener">frodoeric</a> &middot;
-      <a href="#/contact">Contact</a></p>
-    <p>Unofficial fan tool, not affiliated with Relic Entertainment or SEGA. Unit portraits &copy; Relic Entertainment / SEGA.
-      Unit data from <a href="https://github.com/cohstats/coh3-data" rel="noopener">coh3-data</a> (MIT).</p>
+    <p class="made"><span data-i18n>Made by</span> <a href="https://github.com/frodoeric" rel="noopener">frodoeric</a> &middot;
+      <a href="#/contact" data-i18n>Contact</a></p>
+    <p><span data-i18n>Unofficial fan tool, not affiliated with Relic Entertainment or SEGA. Unit portraits © Relic Entertainment / SEGA.</span>
+      <span data-i18n>Unit data from</span> <a href="https://github.com/cohstats/coh3-data" rel="noopener">coh3-data</a> (MIT).</p>
   </footer>
 </body>
 </html>

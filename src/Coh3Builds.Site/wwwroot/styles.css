@@ -58,13 +58,16 @@ input.search { background: var(--surface); border: 1px solid var(--line); border
 .voice-check { position: relative; }
 .voice-btn { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 5px 10px; cursor: pointer; white-space: nowrap; }
 .voice-btn:hover, .voice-btn[aria-expanded="true"] { background: var(--surface-2); }
+.ui-language { border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 6px; padding: 5px 6px; max-width: 8.5em; cursor: pointer; }
 .voice-panel { position: absolute; right: 0; top: calc(100% + 8px); width: min(320px, calc(100vw - 24px)); background: var(--surface);
   border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgb(0 0 0 / 18%); padding: 12px; display: flex;
   flex-direction: column; gap: 10px; z-index: 5; }
 .voice-panel-head { display: flex; align-items: center; justify-content: space-between; }
 .voice-panel input[type=range] { width: 100%; accent-color: var(--accent); }
 .volume-value { font-variant-numeric: tabular-nums; }
-@media (max-width: 560px) { .voice-btn .label { display: none; } .top nav { gap: 10px; } .brand { gap: 6px; } .brand img { width: 28px; height: 28px; } }
+@media (max-width: 560px) { .voice-btn .label { display: none; } .top nav { gap: 10px; } .brand { gap: 6px; } .brand img { width: 28px; height: 28px; }
+  /* Longer words (German, Russian) and the language picker: the header wraps instead of running off the screen. */
+  .top { flex-wrap: wrap; row-gap: 8px; } .top nav { flex-wrap: wrap; row-gap: 8px; } }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; text-decoration: none; color: var(--text); display: flex; flex-direction: column; gap: 6px; }
 .card:hover { border-color: var(--accent); }

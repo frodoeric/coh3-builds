@@ -765,6 +765,7 @@ public sealed class AssetVersionsTests
         Assert.Contains($"src=\"app.js{v}\"", assets.For("/")!.Value.Content);
         Assert.Contains($"href=\"styles.css{v}\"", assets.For("/index.html")!.Value.Content);
         Assert.Contains($"from './alarm.js{v}'", assets.For("/app.js")!.Value.Content);
+        Assert.Contains($"from './i18n.js{v}'", assets.For("/app.js")!.Value.Content);
         Assert.Contains($"new Worker('ticker.js{v}')", assets.For("/alarm.js")!.Value.Content);
         Assert.Equal("text/html; charset=utf-8", assets.For("/")!.Value.ContentType);
         Assert.Null(assets.For("/styles.css"));

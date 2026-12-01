@@ -8,11 +8,12 @@ namespace Coh3Builds.Site;
 /// proxy that kept an old copy can never mix it with a new page: a new address is never in a cache. Found on 29/11/2026:
 /// Cloudflare's Browser Cache TTL (4 h by default) had turned the site's "no-cache" into max-age=14400 for .js/.css, and
 /// phones kept running the old app.js under the new index.html. The chain is index.html → app.js and styles.css,
-/// app.js → alarm.js, alarm.js → ticker.js; the version is a hash of those files, read once at start.
+/// app.js → alarm.js and i18n.js, alarm.js → ticker.js; the version is a hash of those files and of the translations
+/// (i18n/*.json, which i18n.js asks for with its own version), read once at start.
 /// </summary>
 public sealed class AssetVersions
 {
-    private static readonly string[] Files = ["index.html", "app.js", "alarm.js", "ticker.js", "styles.css"];
+    private static readonly string[] Files = ["index.html", "app.js", "alarm.js", "ticker.js", "styles.css", "i18n.js"];
 
     // What is replaced in each file: a reference to the next file in the chain.
     private static readonly (string File, string Reference)[] References =
@@ -20,6 +21,7 @@ public sealed class AssetVersions
         ("index.html", "src=\"app.js\""),
         ("index.html", "href=\"styles.css\""),
         ("app.js", "from './alarm.js'"),
+        ("app.js", "from './i18n.js'"),
         ("alarm.js", "new Worker('ticker.js')"),
     ];
 
@@ -33,7 +35,12 @@ public sealed class AssetVersions
     public AssetVersions(string webRoot)
     {
         var texts = Files.ToDictionary(f => f, f => File.ReadAllText(Path.Combine(webRoot, f)), StringComparer.Ordinal);
-        Version = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Concat(Files.Select(f => texts[f])))))[..12].ToLowerInvariant();
+        var translationsFolder = Path.Combine(webRoot, "i18n");
+        var translations = Directory.Exists(translationsFolder)
+            ? Directory.GetFiles(translationsFolder, "*.json").Order(StringComparer.Ordinal).Select(File.ReadAllText)
+            : [];
+        var hashed = string.Concat(Files.Select(f => texts[f]).Concat(translations));
+        Version = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(hashed)))[..12].ToLowerInvariant();
         var missing = new List<string>();
         foreach (var (file, reference) in References)
         {
