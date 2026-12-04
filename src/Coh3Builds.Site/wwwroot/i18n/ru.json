@@ -383,5 +383,21 @@
   "How many times players opened this build (once a day each)": "Сколько раз игроки открывали этот билд (не чаще раза в день на игрока)",
   "Theme": "Тема",
   "Switch to dark theme": "Включить тёмную тему",
-  "Switch to light theme": "Включить светлую тему"
+  "Switch to light theme": "Включить светлую тему",
+  "Voice-guided build orders": "Билды с голосовыми подсказками",
+  "Never miss a build order again": "Больше никогда не сбивайтесь с билда",
+  "Build Alarm reads out every step of your build order a few seconds before it is due, in your language. Whatever build you run, your timing stays sharp and your eyes stay on the fight.": "Build Alarm зачитывает вслух каждый шаг вашего билда за несколько секунд до нужного момента, на вашем языке. Какой бы билд вы ни играли, тайминги остаются точными, а взгляд — на поле боя.",
+  "Browse build orders": "Смотреть билды",
+  "▶ Test the voice": "▶ Проверить голос",
+  "{n} languages": "Языков: {n}",
+  "Callouts right on time": "Подсказки точно вовремя",
+  "Speaks during the match": "Говорит прямо во время матча",
+  "How it works": "Как это работает",
+  "Pick a build": "Выберите билд",
+  "Official and community builds, filtered by mode, faction, battlegroup and opponent.": "Официальные билды и билды сообщества с фильтрами по режиму, фракции, баттлгруппе и противнику.",
+  "Start it with the match": "Запустите вместе с матчем",
+  "Press Start when the match loads: the timer runs next to the game.": "Нажмите «Старт», когда матч загрузится: таймер идёт параллельно с игрой.",
+  "Listen and play": "Слушайте и играйте",
+  "Before each step the voice says what to build, then two beeps mark the moment.": "Перед каждым шагом голос говорит, что строить, а два сигнала отмечают момент.",
+  "Partner": "Партнёр"
 }

@@ -817,7 +817,7 @@ async function buildPage(id) {
     canEdit ? h('button', { class: 'btn danger', onclick: async () => {
       if (!confirm(t('Delete this build for everyone? This cannot be undone.'))) return;
       await api(`/api/builds/${build.id}`, { method: 'DELETE', headers: token && !build.ownerUsername ? { 'X-Edit-Token': token } : {} });
-      location.hash = '#/';
+      location.hash = '#/builds';
     } }, t('Delete')) : null,
     h('span', { class: 'spacer' }),
     build.isBase ? null : h('button', { class: 'btn', onclick: async e => {
@@ -1207,7 +1207,7 @@ async function editorPage({ id, from }) {
           textField(t('Notes (optional)'), 'notes', { max: 1000, wide: true, multiline: true })),
         h('h2', {}, t('Steps')), stepsEl, loopEl, errorsEl,
         h('div', { class: 'row' }, h('button', { class: 'btn primary big', onclick: save }, id ? t('Save') : t('Publish')),
-          h('a', { class: 'btn', href: id || from ? `#/b/${id ?? from}` : '#/', onclick: e => {
+          h('a', { class: 'btn', href: id || from ? `#/b/${id ?? from}` : '#/builds', onclick: e => {
             if (isDirty() && !confirm(t('Discard your changes to this build?'))) { e.preventDefault(); return; }
             forget();
           } }, t('Cancel')))),
@@ -1444,7 +1444,7 @@ async function mePage() {
     await api('/api/account/logout', { method: 'POST' }).catch(() => {});
     me = null;
     renderNav();
-    location.hash = '#/';
+    location.hash = '#/builds';
   } }, t('Log out'));
 
   render(showFlash(), noEmail, profileHeader(me),
@@ -1537,7 +1537,7 @@ async function verifyPage(params) {
     render(h('h1', {}, t('Email confirmed')),
       h('p', {}, t('Thanks! You can now reset your password with this email if you ever forget it.')),
       h('div', { class: 'row' }, me ? h('a', { class: 'btn primary', href: '#/me' }, t('Your profile')) : h('a', { class: 'btn primary', href: '#/login' }, t('Log in')),
-        h('a', { class: 'btn', href: '#/' }, t('Back to the builds'))));
+        h('a', { class: 'btn', href: '#/builds' }, t('Back to the builds'))));
   } catch (error) {
     render(h('h1', {}, t('The email was not confirmed')), h('p', { class: 'error' }, error.message),
       h('div', { class: 'row' }, h('a', { class: 'btn', href: me ? '#/me' : '#/login' }, me ? t('Your profile') : t('Log in'))));
@@ -1637,7 +1637,7 @@ function contactSentPage() {
     h('p', {}, t('Your message was sent.'), ' ',
       contactAnswer === true ? t('I will answer at the contact you left.')
         : contactAnswer === false ? t('You left no contact, so I cannot answer, but I will read it.') : ''),
-    h('a', { class: 'btn', href: '#/' }, t('Back to the builds')));
+    h('a', { class: 'btn', href: '#/builds' }, t('Back to the builds')));
   contactAnswer = null;
 }
 
@@ -1683,13 +1683,48 @@ function contactPage() {
     h('label', { class: 'field' }, t('How to answer you'), contact),
     h('label', { class: 'trap', 'aria-hidden': 'true' }, 'Website', website),
     h('p', { class: 'muted small' }, t('Only the site owner reads messages. What you write and the contact you leave are kept only to read and answer it; leave the contact empty to stay anonymous. Your address is not stored.')),
-    h('div', { class: 'actions' }, send, h('a', { class: 'btn', href: '#/' }, t('Cancel'))),
+    h('div', { class: 'actions' }, send, h('a', { class: 'btn', href: '#/builds' }, t('Cancel'))),
     status);
 
   render(h('h1', {}, t('Contact')),
     h('p', { class: 'muted' }, t('Ideas for builds, something broken, or anything about the site.')),
     form);
   message.focus();
+}
+
+// ---------- intro ----------
+
+/** The front page (#/): what the alarm does, the way to the builds and a voice check. The builds list is #/builds. */
+function introPage() {
+  const testVoice = e => {
+    // The header's panel closes on any click outside it: this click must not reach that listener.
+    e.stopPropagation();
+    playSample(voiceSettings());
+    if (!voicePanel) openVoicePanel();
+  };
+  const step = (n, title, text) => h('li', { class: 'intro-step' },
+    h('span', { class: 'intro-step-n' }, String(n)), h('strong', {}, title), h('p', { class: 'muted' }, text));
+  render(
+    h('section', { class: 'hero' },
+      h('div', { class: 'hero-text' },
+        h('p', { class: 'eyebrow' }, t('Voice-guided build orders')),
+        h('h1', {}, t('Never miss a build order again')),
+        h('p', { class: 'lead' }, t('Build Alarm reads out every step of your build order a few seconds before it is due, in your language. Whatever build you run, your timing stays sharp and your eyes stay on the fight.')),
+        h('div', { class: 'row hero-actions' },
+          h('a', { class: 'btn primary big', href: '#/builds' }, t('Browse build orders')),
+          h('button', { class: 'btn big', onclick: testVoice }, t('▶ Test the voice'))),
+        h('ul', { class: 'hero-points' },
+          h('li', {}, t('{n} languages', { n: LANGUAGES.length })),
+          h('li', {}, t('Callouts right on time')),
+          h('li', {}, t('Speaks during the match')))),
+      h('div', { class: 'hero-art', 'aria-hidden': 'true' }, h('img', { src: 'logo-large.webp', alt: '', width: 480, height: 480 }))),
+    h('h2', {}, t('How it works')),
+    h('ol', { class: 'intro-steps' },
+      step(1, t('Pick a build'), t('Official and community builds, filtered by mode, faction, battlegroup and opponent.')),
+      step(2, t('Start it with the match'), t('Press Start when the match loads: the timer runs next to the game.')),
+      step(3, t('Listen and play'), t('Before each step the voice says what to build, then two beeps mark the moment.'))),
+    h('p', { class: 'row intro-more' }, h('a', { class: 'btn', href: '#/new' }, t('New build')),
+      h('a', { class: 'btn', href: '#/import' }, t('Import from a replay'))));
 }
 
 // ---------- routing ----------
@@ -1720,10 +1755,12 @@ async function route() {
       // Old edit links carried a token: it is no longer accepted here, only dropped from the address bar.
       if (params.has('token')) history.replaceState(null, '', `#/edit/${parts[1]}`);
       await editorPage({ id: parts[1] });
-    } else await listPage();
+    } else if (parts[0] === 'builds') await listPage();
+    else if (parts.length === 0) introPage();
+    else await listPage();
   } catch (error) {
     app.replaceChildren(h('p', { class: 'error' }, error.status === 404 ? t('This page does not exist (or was deleted).') : error.message),
-      h('a', { href: '#/' }, t('Back to the builds')));
+      h('a', { href: '#/builds' }, t('Back to the builds')));
   }
   window.scrollTo(0, 0);
 }

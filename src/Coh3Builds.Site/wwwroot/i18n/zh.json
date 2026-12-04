@@ -383,5 +383,21 @@
   "How many times players opened this build (once a day each)": "玩家打开此出兵顺序的次数（每人每天计一次）",
   "Theme": "主题",
   "Switch to dark theme": "切换到深色主题",
-  "Switch to light theme": "切换到浅色主题"
+  "Switch to light theme": "切换到浅色主题",
+  "Voice-guided build orders": "语音引导的出兵顺序",
+  "Never miss a build order again": "再也不会错过出兵顺序",
+  "Build Alarm reads out every step of your build order a few seconds before it is due, in your language. Whatever build you run, your timing stays sharp and your eyes stay on the fight.": "Build Alarm 会在每一步到点前几秒，用你的语言大声读出出兵顺序。无论你用哪套出兵顺序，节奏都保持精准，目光始终留在战场上。",
+  "Browse build orders": "浏览出兵顺序",
+  "▶ Test the voice": "▶ 试听语音",
+  "{n} languages": "{n} 种语言",
+  "Callouts right on time": "提示准时到位",
+  "Speaks during the match": "对局中语音播报",
+  "How it works": "使用方法",
+  "Pick a build": "选择出兵顺序",
+  "Official and community builds, filtered by mode, faction, battlegroup and opponent.": "官方和社区的出兵顺序，可按模式、阵营、战斗群和对手筛选。",
+  "Start it with the match": "随对局一起开始",
+  "Press Start when the match loads: the timer runs next to the game.": "对局加载完成时按“开始”：计时器与游戏同步运行。",
+  "Listen and play": "边听边玩",
+  "Before each step the voice says what to build, then two beeps mark the moment.": "每一步之前，语音会告诉你要造什么，随后两声提示音标出时机。",
+  "Partner": "合作伙伴"
 }

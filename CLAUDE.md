@@ -41,6 +41,12 @@ Página estática sem build (`wwwroot/`: `app.js` lista/build/editor, `alarm.js`
 servida pelo ASP.NET com CSP `'self'` (texto do visitante sempre via `textContent`). `AssetVersions` põe a versão
 de cada script na página para o navegador nunca usar uma cópia velha.
 
+- **Página inicial** (`#/`, `introPage` no `app.js`, pedido do usuário em 04/12/2026): apresentação do alarme (título,
+  texto, "Browse build orders" → `#/builds`, "▶ Test the voice" toca o exemplo e abre o painel de voz do cabeçalho), o
+  logo grande (`logo-large.webp`) num mostrador de cronômetro feito em CSS e três passos de "How it works". **A lista
+  de builds é `#/builds`** (o link "Builds" do cabeçalho e os "Back to the builds"); o logo do cabeçalho leva a `#/`.
+  Um caminho desconhecido continua abrindo a lista.
+
 - **Catálogo** (`SiteCatalog`, `GET /api/catalog`): unidades (custo, `buildSeconds`, upgrades de esquadrão), bases,
   upgrades e battlegroups por facção, do resolver do `coh3-data`; cada battlegroup leva a lista de unidades via
   `BattlegroupCatalog.UnitsWith`. Mais os `signals` das escolhas (`Builds.BuildChoices.Signals`).
@@ -164,7 +170,8 @@ de cada script na página para o navegador nunca usar uma cópia velha.
   guardada no Secret Manager; sem ela, local, é criada uma vez no banco), e cada rede conta no máximo
   `MaxLikesPerNetwork` = 3 por build (429 depois disso). Rate limit de 60 likes/10 min por IP. A lista ordena por likes
   (empate: base, depois mais novo; `?sort=new` = mais novos) e os 3 mais curtidos com ≥ 1 like ganham "★ Top".
-- **Autoria e contato**: rodapé "Made by frodoeric" com link para o perfil do GitHub e "Contact"; mais "Unit portraits
+- **Autoria e contato**: rodapé "Made by frodoeric" com link para o perfil do GitHub e "Contact"; "Partner:
+  laddertournament.com.br" (parceiro, pedido do usuário); mais "Unit portraits
   © Relic Entertainment / SEGA". Página `#/contact`: assunto de lista fixa (`suggestion`/`problem`/`other`), mensagem de
   10 a 2000 caracteres e contato opcional (até 120). `POST /api/contact` valida com `ContactValidator`, grava com
   `IBuildStore.SaveContact` (SQLite: tabela `contact`; Firestore: coleção `contact`) e loga só o assunto. **Não manda

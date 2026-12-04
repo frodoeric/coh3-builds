@@ -383,5 +383,21 @@
   "How many times players opened this build (once a day each)": "プレイヤーがこのビルドを開いた回数(1人1日1回まで)",
   "Theme": "テーマ",
   "Switch to dark theme": "ダークテーマに切り替え",
-  "Switch to light theme": "ライトテーマに切り替え"
+  "Switch to light theme": "ライトテーマに切り替え",
+  "Voice-guided build orders": "音声ガイド付きビルドオーダー",
+  "Never miss a build order again": "もうビルドオーダーを逃さない",
+  "Build Alarm reads out every step of your build order a few seconds before it is due, in your language. Whatever build you run, your timing stays sharp and your eyes stay on the fight.": "Build Alarm は、ビルドオーダーの各ステップをその数秒前にあなたの言語で読み上げます。どんなビルドでもタイミングは正確に、視線は戦場に向けたままです。",
+  "Browse build orders": "ビルドオーダーを見る",
+  "▶ Test the voice": "▶ 音声をテスト",
+  "{n} languages": "{n} 言語に対応",
+  "Callouts right on time": "ぴったりのタイミングで通知",
+  "Speaks during the match": "試合中に読み上げ",
+  "How it works": "使い方",
+  "Pick a build": "ビルドを選ぶ",
+  "Official and community builds, filtered by mode, faction, battlegroup and opponent.": "公式ビルドとコミュニティのビルドを、モード・陣営・バトルグループ・相手で絞り込めます。",
+  "Start it with the match": "試合と同時にスタート",
+  "Press Start when the match loads: the timer runs next to the game.": "試合が読み込まれたら「開始」を押すだけ。タイマーがゲームと並んで進みます。",
+  "Listen and play": "聞きながらプレイ",
+  "Before each step the voice says what to build, then two beeps mark the moment.": "各ステップの前に音声が作るものを伝え、2回のビープ音がそのタイミングを知らせます。",
+  "Partner": "パートナー"
 }

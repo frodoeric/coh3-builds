@@ -383,5 +383,21 @@
   "How many times players opened this build (once a day each)": "플레이어가 이 빌드를 연 횟수 (1인당 하루 한 번)",
   "Theme": "테마",
   "Switch to dark theme": "다크 테마로 전환",
-  "Switch to light theme": "라이트 테마로 전환"
+  "Switch to light theme": "라이트 테마로 전환",
+  "Voice-guided build orders": "음성 안내 빌드 오더",
+  "Never miss a build order again": "다시는 빌드 오더를 놓치지 마세요",
+  "Build Alarm reads out every step of your build order a few seconds before it is due, in your language. Whatever build you run, your timing stays sharp and your eyes stay on the fight.": "Build Alarm은 빌드 오더의 각 단계를 몇 초 전에 사용자의 언어로 소리 내어 알려 줍니다. 어떤 빌드를 쓰든 타이밍은 정확하게, 시선은 전장에 둘 수 있습니다.",
+  "Browse build orders": "빌드 오더 보기",
+  "▶ Test the voice": "▶ 음성 테스트",
+  "{n} languages": "{n}개 언어",
+  "Callouts right on time": "딱 맞는 타이밍의 알림",
+  "Speaks during the match": "경기 중에 음성 안내",
+  "How it works": "사용 방법",
+  "Pick a build": "빌드 고르기",
+  "Official and community builds, filtered by mode, faction, battlegroup and opponent.": "공식 빌드와 커뮤니티 빌드를 모드, 진영, 배틀그룹, 상대별로 골라 보세요.",
+  "Start it with the match": "경기와 함께 시작",
+  "Press Start when the match loads: the timer runs next to the game.": "경기가 로딩되면 시작을 누르세요. 타이머가 게임과 나란히 흘러갑니다.",
+  "Listen and play": "듣고 플레이",
+  "Before each step the voice says what to build, then two beeps mark the moment.": "각 단계 전에 음성이 무엇을 만들지 알려 주고, 두 번의 비프음이 그 순간을 알려 줍니다.",
+  "Partner": "파트너"
 }
