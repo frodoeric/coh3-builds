@@ -1230,7 +1230,8 @@ function renderNav() {
   const nav = document.getElementById('account-nav');
   if (!nav) return;
   nav.replaceChildren(...(me
-    ? [h('a', { href: '#/me', class: 'me-link', title: t('Your profile') }, '👤 ', me.nickname)]
+    ? [h('a', { href: '#/me', class: 'me-link', title: t('Your profile'), 'aria-label': `${t('Your profile')}: ${me.nickname}` },
+      h('span', { class: 'name' }, me.nickname))]
     : [h('a', { href: '#/login' }, t('Log in')), h('a', { href: '#/signup' }, t('Sign up'))]));
 }
 
