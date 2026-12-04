@@ -9,9 +9,10 @@ The build-order website for Company of Heroes 3 at **https://coh3builds.com**.
   browser (works best on a phone next to the screen) and speaks each step a few seconds before it is due ("In 10
   seconds: 2 Panzergrenadier"), with beeps when it is time. Steps can be units, base buildings, global or squad
   upgrades, free text, or choices that depend on what the opponent does. An optional late-game loop repeats the last
-  steps every few minutes. English and Portuguese voices.
+  steps every few minutes. The site and the voice speak English, Português, Español, Deutsch, Русский, 日本語, 한국어
+  and 中文.
 - **Accounts.** Log in to publish builds, keep them on your profile with your CoH3 nickname (and an optional
-  coh3stats link), and save other people's builds.
+  coh3stats link), and save other people's builds. A confirmed email lets you reset a forgotten password.
 - **Likes.** One like per visitor, no login needed; the most liked builds are highlighted.
 - **Import a build from a replay.** Upload a `.rec` file and get every human player's build order and complete build
   sequence, ready to edit and publish. The file is read and deleted right away; nothing from it is stored.
@@ -54,6 +55,34 @@ cargo build --release
 The site finds `tools/replay-cli/target/release/replay-cli` on its own (or set `Site:ReplayCli`).
 
 The Firestore tests run only against the Firestore emulator (`FIRESTORE_EMULATOR_HOST`); without it they are skipped.
+
+### Configuration
+
+Set in `src/Coh3Builds.Site/appsettings.json` or as environment variables (`Site__PublicUrl=...`). Everything is
+optional locally.
+
+<!-- AUTO-GENERATED: configuration keys read in src/ -->
+| Key | Default | What it does |
+|-----|---------|--------------|
+| `Site:DatabasePath` | `%LOCALAPPDATA%\coh3-scout\build-site.db` | SQLite file for builds and accounts |
+| `Site:Store` | SQLite | `firestore` to use Firestore instead |
+| `Site:FirestoreProject` | — | Firestore project when `Site:Store` is `firestore` |
+| `Site:BaseBuildsFolder` | `../../alarm-builds` | Folder with the base builds |
+| `Site:CatalogFile` | — | Exported catalog to read instead of downloading coh3-data |
+| `Site:BlueprintMapFile` | `pbgids.json` next to the catalog file | Blueprint names used by replay import |
+| `Site:ReplayCli` | found under `tools/replay-cli/target/release/` | Path to the replay reader |
+| `Site:LocalGameIcons` | `true` | Show portraits read from the installed game |
+| `Site:CurrentPatch` | `3.0.4` | Game patch shown as current |
+| `Site:BalancePatch` | `3.0.3` | Builds older than this are flagged as possibly outdated |
+| `Site:PublicUrl` | `https://coh3builds.com` | Base of the links in emails |
+| `Site:LikeKey` | created once in the local database | Base64 key (≥ 32 bytes) for the likes/usage hashes; required when hosted |
+| `Site:Limits:PerNetworkPerDay` / `PerDay` / `MaxBuilds` | built in | Limits on new builds |
+| `Site:BehindProxy` | `false` | Trust the last `X-Forwarded-For` entry |
+| `Site:EdgeZone` | `coh3builds.com` | Zone whose Cloudflare Worker may pass the visitor's IP |
+| `Email:ResendApiKey` | — | Resend API key; without it emails are only logged |
+| `Email:From` | `coh3builds <no-reply@coh3builds.com>` | Sender of the emails |
+| `Game:InstallPath` | found through Steam | Company of Heroes 3 install folder |
+<!-- /AUTO-GENERATED -->
 
 ## How it is hosted
 

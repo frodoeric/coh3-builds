@@ -329,7 +329,7 @@ configuração de infraestrutura ficam num repositório **privado** à parte: es
 
 - **Catálogo em arquivo**: `--export-catalog <arquivo>` grava o catálogo (~100 KB) e, ao lado, `pbgids.json` (nomes dos
   pbgids para importar replays), e sai; com `Site:CatalogFile` o site lê esses arquivos e nunca baixa o `coh3-data`
-  (~64 MB de memória, partida em ~1 s). `--portraits <pasta>` exporta também os retratos (precisa do jogo instalado).
+  (~64 MB de memória, partida em ~1 s; `Site:BlueprintMapFile` aponta outro `pbgids.json`). `--portraits <pasta>` exporta também os retratos (precisa do jogo instalado).
 - **Armazenamento** (`IBuildStore`): `BuildStore` (SQLite, local) e `FirestoreBuildStore` (`Site:Store` = `firestore`,
   `Site:FirestoreProject`): coleção `builds` (passos num JSON só; contagem de likes no documento) e subcoleção
   `builds/{id}/likes`. Like/unlike/edição em **transação**. `FirestoreBuildStoreTests` roda o `BuildStoreContract` só
