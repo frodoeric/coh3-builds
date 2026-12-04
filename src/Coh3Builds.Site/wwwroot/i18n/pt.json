@@ -380,5 +380,8 @@
   "While the alarm runs, click the step you are on to move the timer there.": "Com o alarme rodando, clique no passo em que você está para levar o timer até ele.",
   "{n} view": "{n} visualização",
   "{n} views": "{n} visualizações",
-  "How many times players opened this build (once a day each)": "Quantas vezes os jogadores abriram esta build (uma vez por dia cada)"
+  "How many times players opened this build (once a day each)": "Quantas vezes os jogadores abriram esta build (uma vez por dia cada)",
+  "Theme": "Tema",
+  "Switch to dark theme": "Mudar para o tema escuro",
+  "Switch to light theme": "Mudar para o tema claro"
 }

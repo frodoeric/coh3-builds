@@ -37,7 +37,7 @@ alarm-builds/            builds de base (versionados, sem dado de jogador)
 
 ## Build site (`src/Coh3Builds.Site`)
 
-Página estática sem build (`wwwroot/`: `app.js` lista/build/editor, `alarm.js` o alarme, `ticker.js` o worker),
+Página estática sem build (`wwwroot/`: `app.js` lista/build/editor, `alarm.js` o alarme, `ticker.js` o worker, `theme.js` o tema),
 servida pelo ASP.NET com CSP `'self'` (texto do visitante sempre via `textContent`). `AssetVersions` põe a versão
 de cada script na página para o navegador nunca usar uma cópia velha.
 
@@ -236,12 +236,22 @@ de cada script na página para o navegador nunca usar uma cópia velha.
   "Test voice" da página do build usa o mesmo código (`playSample`/`BuildAlarm.sample`); mudar idioma, voz ou volume no
   painel com o alarme tocando vale na hora, sem reiniciar (`onVoicePrefs`). Um só `AudioContext` por página
   (`audioContext()`). Fecha com ×, Esc ou clique fora.
+- **Visual e tema**: visual "manual de campo" (`styles.css`): barra do topo verde-oliva escura com linha âmbar, âmbar como
+  a única cor de ação (`--accent` = texto/link, `--accent-fill` = fundo de botão), rótulos em fonte condensada do sistema
+  (Bahnschrift/DIN Alternate; a CSP `'self'` não deixa usar fonte da web), tempos em monoespaçada. O topo e o painel do
+  alarme (`.top, .player`) são escuros nos dois temas, com variáveis próprias. As cores de categoria (`--infantry`...) não
+  mudam: a faixa de ícones é lida pela cor. As setas dos `select` são um SVG `data:` (`--select-arrow`, uma por tema).
+  **Tema**: botão de ícone no cabeçalho (`#ui-theme`): sol = tema claro em uso, lua = escuro; um clique troca para o outro
+  e o ícone acompanha. `localStorage['coh3-build-theme']` = `light`/`dark`; sem chave (antes do 1º clique) segue o
+  `prefers-color-scheme`, e o ícone também. `theme.js` é um script clássico no `<head>` que põe `data-theme` no `<html>`
+  antes de desenhar (sem piscar o outro tema) e entra na cadeia do `AssetVersions`. As cores escuras estão em dois blocos
+  iguais (`:root[data-theme="dark"]` e a media query com `:root:not([data-theme="light"])`): **mude os dois juntos**.
 - **Idiomas do site** (`i18n.js`): English, Português, Español, Deutsch, Русский, 日本語, 한국어, 中文. O texto em inglês fica no código e
   **é a chave**: `t('Best: {name}', { name })`, `tn(n, 'um', 'outros')` (`{n}` é o número); cada outro idioma é
   `wwwroot/i18n/<código>.json` (`{"texto em inglês": "tradução"}`), carregado antes de desenhar a página (`await
   initLanguage()` no topo do `app.js`). Texto que falta no arquivo sai em inglês. **Idioma**: o escolhido no seletor do
-  cabeçalho (`localStorage['coh3-build-ui-language']`, recarrega a página), senão o 1º do navegador que o site tem, senão
-  inglês; `<html lang>` acompanha. O texto fixo do `index.html` usa `data-i18n` (texto) e `data-i18n-title`. As mensagens
+  **rodapé** (`localStorage['coh3-build-ui-language']`, recarrega a página), senão **inglês** (decisão do dono: nunca o
+  idioma do navegador); `<html lang>` acompanha. O texto fixo do `index.html` usa `data-i18n` (texto) e `data-i18n-title`. As mensagens
   **fixas** do servidor (erros sem valor dentro) também estão nos arquivos e o `api()` traduz quando batem exatamente; as
   com valor ("Step at 1:30: ...") e os e-mails ficam em inglês. **Não traduzir** nomes do jogo (unidades, bases,
   upgrades, battlegroups, DAK, Wehrmacht). O que fica **gravado** no build continua em inglês (`source` "Imported from a

@@ -380,5 +380,8 @@
   "While the alarm runs, click the step you are on to move the timer there.": "Während der Alarm läuft, klick auf den Schritt, bei dem du gerade bist, um den Timer dorthin zu setzen.",
   "{n} view": "{n} Aufruf",
   "{n} views": "{n} Aufrufe",
-  "How many times players opened this build (once a day each)": "Wie oft Spieler diesen Build geöffnet haben (höchstens einmal pro Tag und Spieler)"
+  "How many times players opened this build (once a day each)": "Wie oft Spieler diesen Build geöffnet haben (höchstens einmal pro Tag und Spieler)",
+  "Theme": "Design",
+  "Switch to dark theme": "Zum dunklen Design wechseln",
+  "Switch to light theme": "Zum hellen Design wechseln"
 }

@@ -781,6 +781,7 @@ public sealed class AssetVersionsTests
         Assert.Empty(assets.Missing);
         Assert.Matches("^[0-9a-f]{12}$", assets.Version);
         Assert.Contains($"src=\"app.js{v}\"", assets.For("/")!.Value.Content);
+        Assert.Contains($"src=\"theme.js{v}\"", assets.For("/")!.Value.Content);
         Assert.Contains($"href=\"styles.css{v}\"", assets.For("/index.html")!.Value.Content);
         Assert.Contains($"from './alarm.js{v}'", assets.For("/app.js")!.Value.Content);
         Assert.Contains($"from './i18n.js{v}'", assets.For("/app.js")!.Value.Content);

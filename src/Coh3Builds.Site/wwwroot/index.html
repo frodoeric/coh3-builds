@@ -7,6 +7,7 @@
   <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
   <link rel="icon" type="image/png" href="icon-192.png" sizes="192x192">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <script src="theme.js"></script>
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="app.js"></script>
 </head>
@@ -21,11 +22,14 @@
           title="Check the alarm's voice and volume" data-i18n-title>🔊 <span class="label" data-i18n>Test voice</span></button>
       </span>
       <span id="account-nav" class="account-nav"></span>
-      <select id="ui-language" class="ui-language" aria-label="Site language" title="Site language" data-i18n-title></select>
+      <button type="button" id="ui-theme" class="voice-btn theme-btn" aria-label="Theme" title="Theme" data-i18n-title></button>
     </nav>
   </header>
   <main id="app"><p class="muted">Loading…</p></main>
   <footer class="foot">
+    <p class="foot-language">
+      <select id="ui-language" class="ui-language" aria-label="Site language" title="Site language" data-i18n-title></select>
+    </p>
     <p class="made"><span data-i18n>Made by</span> <a href="https://github.com/frodoeric" rel="noopener">frodoeric</a> &middot;
       <a href="#/contact" data-i18n>Contact</a></p>
     <p><span data-i18n>Unofficial fan tool, not affiliated with Relic Entertainment or SEGA. Unit portraits © Relic Entertainment / SEGA.</span>

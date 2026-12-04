@@ -380,5 +380,8 @@
   "While the alarm runs, click the step you are on to move the timer there.": "Пока идёт таймер, нажми на шаг, на котором ты сейчас, чтобы перевести таймер туда.",
   "{n} view": "Просмотров: {n}",
   "{n} views": "Просмотров: {n}",
-  "How many times players opened this build (once a day each)": "Сколько раз игроки открывали этот билд (не чаще раза в день на игрока)"
+  "How many times players opened this build (once a day each)": "Сколько раз игроки открывали этот билд (не чаще раза в день на игрока)",
+  "Theme": "Тема",
+  "Switch to dark theme": "Включить тёмную тему",
+  "Switch to light theme": "Включить светлую тему"
 }

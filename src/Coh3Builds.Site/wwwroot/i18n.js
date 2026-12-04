@@ -23,16 +23,12 @@ export let language = 'en';
 
 const known = code => LANGUAGES.some(l => l.code === code);
 
-/** The language the visitor chose, else the first of the browser's languages the site has, else English. */
+/** The language the visitor chose in the footer, else English (the owner's choice: never the browser's language). */
 function detect() {
   try {
     const saved = localStorage.getItem(KEY);
     if (known(saved)) return saved;
-  } catch { /* storage blocked: the browser's language */ }
-  for (const tag of navigator.languages ?? [navigator.language]) {
-    const code = String(tag ?? '').slice(0, 2).toLowerCase();
-    if (known(code)) return code;
-  }
+  } catch { /* storage blocked: English */ }
   return 'en';
 }
 

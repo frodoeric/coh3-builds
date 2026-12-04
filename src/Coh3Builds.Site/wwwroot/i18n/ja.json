@@ -380,5 +380,8 @@
   "While the alarm runs, click the step you are on to move the timer there.": "アラーム作動中は、今いるステップをクリックするとタイマーがそこへ移動します。",
   "{n} view": "{n}回表示",
   "{n} views": "{n}回表示",
-  "How many times players opened this build (once a day each)": "プレイヤーがこのビルドを開いた回数(1人1日1回まで)"
+  "How many times players opened this build (once a day each)": "プレイヤーがこのビルドを開いた回数(1人1日1回まで)",
+  "Theme": "テーマ",
+  "Switch to dark theme": "ダークテーマに切り替え",
+  "Switch to light theme": "ライトテーマに切り替え"
 }

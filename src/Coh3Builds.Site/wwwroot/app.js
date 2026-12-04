@@ -1754,5 +1754,29 @@ function setupLanguage() {
   select.addEventListener('change', () => { chooseLanguage(select.value); location.reload(); });
 }
 setupLanguage();
+/** The header's theme button: the icon shows the theme in use (sun/moon) and a click switches to the other one, kept in
+ *  localStorage and read by theme.js. Until the first click the system setting decides (and the icon follows it). */
+function setupTheme() {
+  const button = document.getElementById('ui-theme');
+  if (!button) return;
+  const system = matchMedia('(prefers-color-scheme: dark)');
+  const current = () => document.documentElement.dataset.theme || (system.matches ? 'dark' : 'light');
+  const show = () => {
+    const theme = current();
+    button.dataset.icon = theme;
+    const label = theme === 'dark' ? t('Switch to light theme') : t('Switch to dark theme');
+    button.title = label;
+    button.setAttribute('aria-label', label);
+  };
+  button.addEventListener('click', () => {
+    const theme = current() === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = theme;
+    try { localStorage.setItem('coh3-build-theme', theme); } catch { }
+    show();
+  });
+  system.addEventListener('change', show);
+  show();
+}
+setupTheme();
 // Who is logged in first: the editor and the build page depend on it.
 Promise.all([loadMe(), loadSite()]).finally(route);
