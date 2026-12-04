@@ -383,5 +383,21 @@
   "✎ Write a text…": "✎ Escribir un texto…",
   "✓ confirmed": "✓ confirmado",
   "📱 Best on your phone": "📱 Mejor en tu móvil",
-  "🔊": "🔊"
+  "🔊": "🔊",
+  "Voice-guided build orders": "Build orders guiados por voz",
+  "Never miss a build order again": "Nunca más te pierdas un build order",
+  "Build Alarm reads out every step of your build order a few seconds before it is due, in your language. Whatever build you run, your timing stays sharp and your eyes stay on the fight.": "Build Alarm lee en voz alta cada paso de tu build order unos segundos antes de tiempo, en tu idioma. Juegues el build que juegues, tu timing se mantiene preciso y tu vista sigue en la batalla.",
+  "Browse build orders": "Ver build orders",
+  "▶ Test the voice": "▶ Probar la voz",
+  "{n} languages": "{n} idiomas",
+  "Callouts right on time": "Avisos justo a tiempo",
+  "Speaks during the match": "Habla durante la partida",
+  "How it works": "Cómo funciona",
+  "Pick a build": "Elige un build",
+  "Official and community builds, filtered by mode, faction, battlegroup and opponent.": "Builds oficiales y de la comunidad, filtrados por modo, facción, battlegroup y oponente.",
+  "Start it with the match": "Empieza con la partida",
+  "Press Start when the match loads: the timer runs next to the game.": "Pulsa Iniciar cuando cargue la partida: el temporizador corre junto al juego.",
+  "Listen and play": "Escucha y juega",
+  "Before each step the voice says what to build, then two beeps mark the moment.": "Antes de cada paso la voz dice qué construir, y dos pitidos marcan el momento.",
+  "Partner": "Socio"
 }

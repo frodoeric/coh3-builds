@@ -383,5 +383,21 @@
   "How many times players opened this build (once a day each)": "Wie oft Spieler diesen Build geöffnet haben (höchstens einmal pro Tag und Spieler)",
   "Theme": "Design",
   "Switch to dark theme": "Zum dunklen Design wechseln",
-  "Switch to light theme": "Zum hellen Design wechseln"
+  "Switch to light theme": "Zum hellen Design wechseln",
+  "Voice-guided build orders": "Sprachgeführte Build Orders",
+  "Never miss a build order again": "Nie wieder eine Build Order verpassen",
+  "Build Alarm reads out every step of your build order a few seconds before it is due, in your language. Whatever build you run, your timing stays sharp and your eyes stay on the fight.": "Build Alarm liest jeden Schritt deiner Build Order ein paar Sekunden vorher laut vor, in deiner Sprache. Egal welchen Build du spielst: Dein Timing bleibt präzise und dein Blick bleibt auf dem Gefecht.",
+  "Browse build orders": "Build Orders ansehen",
+  "▶ Test the voice": "▶ Stimme testen",
+  "{n} languages": "{n} Sprachen",
+  "Callouts right on time": "Ansagen genau zur richtigen Zeit",
+  "Speaks during the match": "Spricht während des Matches",
+  "How it works": "So funktioniert es",
+  "Pick a build": "Build wählen",
+  "Official and community builds, filtered by mode, faction, battlegroup and opponent.": "Offizielle Builds und Builds der Community, gefiltert nach Modus, Fraktion, Battlegroup und Gegner.",
+  "Start it with the match": "Mit dem Match starten",
+  "Press Start when the match loads: the timer runs next to the game.": "Drücke Start, wenn das Match lädt: Der Timer läuft neben dem Spiel mit.",
+  "Listen and play": "Zuhören und spielen",
+  "Before each step the voice says what to build, then two beeps mark the moment.": "Vor jedem Schritt sagt die Stimme, was du bauen sollst, dann markieren zwei Pieptöne den Moment.",
+  "Partner": "Partner"
 }
