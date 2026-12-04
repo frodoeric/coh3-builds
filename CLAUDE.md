@@ -43,7 +43,7 @@ de cada script na página para o navegador nunca usar uma cópia velha.
 
 - **Página inicial** (`#/`, `introPage` no `app.js`, pedido do usuário em 04/12/2026): apresentação do alarme (título,
   texto, "Browse build orders" → `#/builds`, "▶ Test the voice" toca o exemplo e abre o painel de voz do cabeçalho), o
-  logo grande (`logo-large.webp`) num mostrador de cronômetro feito em CSS e três passos de "How it works". **A lista
+  logo grande (`logo-large.webp`, centrado no corpo redondo do cronômetro para ficar concêntrico com o mostrador; só escala, nunca esticado) num mostrador de cronômetro feito em CSS e três passos de "How it works". **A lista
   de builds é `#/builds`** (o link "Builds" do cabeçalho e os "Back to the builds"); o logo do cabeçalho leva a `#/`.
   Um caminho desconhecido continua abrindo a lista.
 - **Draft do torneio** (`#/tournament`, `tournamentPage` no `app.js`, pedido do usuário em 04/12/2026): picks e bans de

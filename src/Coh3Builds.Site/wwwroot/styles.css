@@ -301,7 +301,9 @@ h1 + .tags { margin: 4px 0 6px; }
   background: repeating-conic-gradient(from -1deg, var(--muted) 0 2deg, transparent 2deg 30deg), repeating-conic-gradient(from -.5deg, var(--line) 0 1deg, transparent 1deg 6deg);
   -webkit-mask: radial-gradient(circle, transparent 0 calc(70% - 22px), #000 calc(70% - 21px) 70%, transparent calc(70% + 1px));
   mask: radial-gradient(circle, transparent 0 calc(70% - 22px), #000 calc(70% - 21px) 70%, transparent calc(70% + 1px)); }
-.hero-art img { position: relative; width: 78%; height: auto; filter: drop-shadow(0 8px 14px rgb(0 0 0 / 25%)); }
+/* logo-large.webp is centred on the stopwatch's round body, so body and dial share one centre; the crown and the sound waves
+   reach over the ticks. Always square: the art is never stretched, only scaled. */
+.hero-art img { position: relative; width: 96%; height: auto; aspect-ratio: 1; object-fit: contain; filter: drop-shadow(0 8px 14px rgb(0 0 0 / 25%)); }
 .intro-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; list-style: none; padding: 0; margin: 0; }
 .intro-step { background: var(--surface); border: 1px solid var(--line); border-top: 3px solid var(--accent-fill); border-radius: var(--radius); padding: 12px 14px; }
 .intro-step strong { font: 700 16px/1.3 var(--font-display); text-transform: uppercase; letter-spacing: .04em; }
