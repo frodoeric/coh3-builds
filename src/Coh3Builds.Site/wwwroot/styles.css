@@ -310,3 +310,36 @@ h1 + .tags { margin: 4px 0 6px; }
   border-radius: var(--radius); font: 700 14px/1 var(--font-mono); vertical-align: 1px; }
 .intro-more { margin-top: 16px; }
 @media (max-width: 760px) { .hero { grid-template-columns: 1fr; gap: 18px; padding-top: 12px; } .hero-art { order: -1; max-width: 220px; } }
+
+/* Tournament draft (#/tournament): the choice to make now in a panel with the team's color, then a card per game. Team A (the
+   challenger) is amber, team B blue; the name tags carry the color everywhere. */
+.draft-setup { display: flex; flex-direction: column; gap: 14px; max-width: 520px; margin-top: 16px; }
+.draft-setup .field { display: flex; flex-direction: column; gap: 6px; }
+.field-label { font: 600 12px/1.3 var(--font-display); text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+.team-tag { display: inline-block; padding: 1px 8px; border-radius: var(--radius); font-weight: 650; border-left: 4px solid; background: var(--surface-2); }
+.team-tag.team-a { border-color: var(--accent-fill); }
+.team-tag.team-b { border-color: var(--infantry); }
+.draft-match { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0; }
+.draft-vs { font: 700 16px/1 var(--font-display); text-transform: uppercase; color: var(--muted); margin: 0 4px; }
+.draft-turn { background: var(--surface); border: 1px solid var(--line); border-top: 4px solid var(--muted); border-radius: var(--radius); padding: 14px 16px; }
+.draft-turn.turn-a { border-top-color: var(--accent-fill); }
+.draft-turn.turn-b { border-top-color: var(--infantry); }
+.draft-turn.turn-done { border-top-color: var(--ok); }
+.draft-turn h2 { border: 0; margin: 6px 0 4px; padding: 0; font-size: 20px; letter-spacing: .04em; }
+.draft-turn > p { margin: 0 0 10px; }
+.draft-turn-who { font: 600 12px/1.3 var(--font-display); text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 0; }
+.draft-turn-who .team-tag { font: 650 14px/1.4 var(--font-ui); text-transform: none; letter-spacing: normal; color: var(--text); }
+.draft-choices { display: flex; flex-wrap: wrap; gap: 10px; }
+.side-choice { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 200px; }
+.side-choice .small { font: 13px/1.3 var(--font-ui); text-transform: none; letter-spacing: normal; }
+.map-choice { padding: 10px 14px; min-width: 170px; text-align: left; font-weight: 600; }
+.ban-group { flex: 1 1 100%; }
+.ban-group h3 { font: 700 13px/1.3 var(--font-display); text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 6px 0; }
+.chip.banned { text-decoration: line-through; opacity: .55; cursor: not-allowed; }
+.draft-games { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; margin-top: 14px; }
+.draft-game { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; }
+.draft-game h3 { font: 700 15px/1.3 var(--font-display); text-transform: uppercase; letter-spacing: .05em; margin: 0 0 6px; }
+.draft-game p { margin: 4px 0; }
+.draft-bans { margin: 6px 0 0; padding-left: 18px; font-size: 14px; }
+.draft-actions { margin-top: 16px; }
+.draft-summary { width: 100%; margin-top: 10px; font: 13px/1.4 var(--font-mono); }
