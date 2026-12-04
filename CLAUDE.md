@@ -46,6 +46,17 @@ de cada script na página para o navegador nunca usar uma cópia velha.
   logo grande (`logo-large.webp`) num mostrador de cronômetro feito em CSS e três passos de "How it works". **A lista
   de builds é `#/builds`** (o link "Builds" do cabeçalho e os "Back to the builds"); o logo do cabeçalho leva a `#/`.
   Um caminho desconhecido continua abrindo a lista.
+- **Draft do torneio** (`#/tournament`, `tournamentPage` no `app.js`, pedido do usuário em 04/12/2026): picks e bans de
+  uma partida do Ladder Tournament (laddertournament.com.br, regras 7 e 8), uma escolha por vez, **tudo no navegador**
+  (`localStorage['coh3-tournament-draft']`, nada vai ao servidor): uma pessoa faz as escolhas dos dois times. Formato BO1
+  (ladder), BO3 (playoffs/semifinais) ou BO5 (final). Fluxo: o time A (desafiante) escolhe se pega o **lado** (Allies/Axis)
+  ou o **mapa**; o time B pega o outro. O mapa vale para a série toda (regra 7.9); os lados trocam a cada jogo. Em cada
+  jogo, A e depois B banem 1 battlegroup do lado adversário (lista do `/api/catalog`, as duas facções daquele lado). Um ban
+  vale no jogo dele e no seguinte e segue a facção, não o time; um battlegroup só pode ser banido uma vez na série. Em
+  BO3/BO5 marca-se o vencedor de cada jogo; a série acaba quando alguém chega às vitórias necessárias (contadas só até
+  aquele jogo). O draft é a lista de escolhas e o estado sai dela (`draftState`), então "Undo" só tira a última. "Copy
+  summary" copia o texto para colar no chat do app da Ladder (se o clipboard falhar, aparece numa caixa). **Map pool**
+  fixo em `TOURNAMENT_MAPS` (regra 8.1; a organização pode trocar durante a temporada).
 
 - **Catálogo** (`SiteCatalog`, `GET /api/catalog`): unidades (custo, `buildSeconds`, upgrades de esquadrão), bases,
   upgrades e battlegroups por facção, do resolver do `coh3-data`; cada battlegroup leva a lista de unidades via
