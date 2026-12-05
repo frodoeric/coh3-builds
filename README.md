@@ -102,3 +102,8 @@ starts in about a second. Deployment and CI live in a separate private repositor
 
 Company of Heroes is a trademark of SEGA. This project is not affiliated with or endorsed by Relic Entertainment or
 SEGA.
+
+## License
+
+Source code: [MIT](LICENSE). Game content belongs to Relic Entertainment / SEGA and is not covered.
+See [CONTRIBUTING.md](CONTRIBUTING.md) to help.

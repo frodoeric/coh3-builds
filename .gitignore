@@ -23,3 +23,6 @@ replays/
 
 ## Build/deploy output: catalog, pbgid names and game portraits, never in the repo
 publish/
+
+## Tournament draft: lives in the private deploy repository, copied in at deploy time
+src/Coh3Builds.Site/Private/
