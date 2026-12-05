@@ -248,6 +248,18 @@ app.MapPut("/api/builds/{id}", async (string id, BuildInput input, HttpContext c
 app.MapDelete("/api/builds/{id}", (string id, HttpContext context) =>
     Changed(store.Delete(id, EditToken(context.Request), Me(context)?.Id), Results.NoContent)).RequireRateLimiting("writes");
 
+// ---------- tournament draft (only the accounts in Site:TournamentUsers) ----------
+// The script is outside wwwroot: anyone else gets a 404, as if it did not exist. Not a .js address and never cached (private,
+// no-store), so no edge cache can hand one account's answer to another visitor.
+var tournamentAccess = TournamentAccess.FromConfig(app.Configuration, app.Environment.ContentRootPath);
+app.MapGet("/api/private/tournament", (HttpContext context) =>
+{
+    context.Response.Headers.CacheControl = "private, no-store";
+    return tournamentAccess.Script(Me(context)) is { } script
+        ? Results.Text(script, "text/javascript; charset=utf-8")
+        : Results.NotFound();
+});
+
 // ---------- accounts ----------
 
 app.MapGet("/api/account/me", (HttpContext context) => Results.Ok(new { account = Me(context) is { } me ? AccountView(me) : null }));
@@ -624,7 +636,9 @@ static IResult NeedLogin() =>
     Results.Json(new { errors = new[] { "Log in to do this." } }, statusCode: StatusCodes.Status401Unauthorized);
 
 // What the page sees of the logged-in account (never the password hash or the session). Only here is the email shown.
-static object AccountView(Account a) => new { a.Username, a.Nickname, a.ProfileId, a.Coh3StatsUrl, a.CreatedAt, a.Email, a.EmailVerified };
+// `tournament`: whether this account sees the tournament draft (Site:TournamentUsers).
+object AccountView(Account a) => new { a.Username, a.Nickname, a.ProfileId, a.Coh3StatsUrl, a.CreatedAt, a.Email, a.EmailVerified,
+    Tournament = tournamentAccess.Allows(a) };
 
 // What anyone sees on a profile (never the email).
 static object PublicView(Account a) => new { a.Username, a.Nickname, a.ProfileId, a.Coh3StatsUrl };
