@@ -7,8 +7,11 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 namespace Coh3Builds.Site;
 
 /// <summary>One email to one address. <see cref="Kind"/> ("verify", "reset", "password-changed") is what logs say instead
-/// of the address; <see cref="Link"/> is the link inside it, shown only by <see cref="LogEmailSender"/> on a local server.</summary>
-public sealed record EmailMessage(string To, string Kind, string Subject, string Text, string Html, string? Link = null);
+/// of the address; <see cref="Link"/> is the link inside it, shown only by <see cref="LogEmailSender"/> on a local server.
+/// <see cref="Template"/> is the alias of the published Resend template with the same text and <see cref="Variables"/> what
+/// fills it; <see cref="Text"/>/<see cref="Html"/> are what goes out when templates are off or the template is refused.</summary>
+public sealed record EmailMessage(string To, string Kind, string Subject, string Text, string Html, string? Link = null,
+    string? Template = null, IReadOnlyDictionary<string, string>? Variables = null);
 
 /// <summary>Sends account emails. False when it could not: the caller tells the visitor only that sending failed.</summary>
 public interface IEmailSender
@@ -19,8 +22,13 @@ public interface IEmailSender
 /// <summary>
 /// Sends through Resend (POST https://api.resend.com/emails with the API key as a bearer token). Failures are logged with
 /// the kind and the HTTP status or exception type only: never the address, the link or the key.
+/// With <paramref name="useTemplates"/> (<c>Email:Templates</c>, default on) a message that names a template goes out as
+/// that published Resend template (<c>template: {id: alias, variables}</c>; from and subject still sent, so they win over
+/// the template's). If Resend refuses it with a 4xx other than 429 (template unpublished, renamed, deleted), the same
+/// message goes out once more with the site's own text and HTML, so an edit in the dashboard can never stop the emails.
 /// </summary>
-public sealed class ResendEmailSender(IHttpClientFactory httpClients, string apiKey, string from, ILogger<ResendEmailSender> logger) : IEmailSender
+public sealed class ResendEmailSender(IHttpClientFactory httpClients, string apiKey, string from, ILogger<ResendEmailSender> logger,
+    bool useTemplates = true) : IEmailSender
 {
     public const string HttpClientName = "resend";
     private static readonly Uri Endpoint = new("https://api.resend.com/emails");
@@ -29,22 +37,42 @@ public sealed class ResendEmailSender(IHttpClientFactory httpClients, string api
     {
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, Endpoint)
+            if (useTemplates && message.Template is { Length: > 0 } template)
             {
-                Content = JsonContent.Create(new { from, to = new[] { message.To }, subject = message.Subject, text = message.Text, html = message.Html }),
-            };
-            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", apiKey);
-            using var response = await httpClients.CreateClient(HttpClientName).SendAsync(request, cancellationToken);
-            if (response.IsSuccessStatusCode)
-                return true;
-            logger.LogWarning("Email ({Kind}) not sent: the provider answered {Status}.", message.Kind, (int)response.StatusCode);
-            return false;
+                var status = await PostAsync(new
+                {
+                    from, to = new[] { message.To }, subject = message.Subject,
+                    template = new { id = template, variables = message.Variables ?? new Dictionary<string, string>() },
+                }, cancellationToken);
+                if (status is >= 200 and < 300)
+                    return true;
+                if (status is < 400 or >= 500 or 429)
+                    return Failed(message, status);
+                logger.LogWarning("Email ({Kind}): the provider refused the template ({Status}); sending the built-in text.", message.Kind, status);
+            }
+            var inline = await PostAsync(new { from, to = new[] { message.To }, subject = message.Subject, text = message.Text, html = message.Html },
+                cancellationToken);
+            return inline is >= 200 and < 300 || Failed(message, inline);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
             logger.LogWarning("Email ({Kind}) not sent: {Error}.", message.Kind, ex.GetType().Name);
             return false;
         }
+    }
+
+    private async Task<int> PostAsync(object body, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, Endpoint) { Content = JsonContent.Create(body) };
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", apiKey);
+        using var response = await httpClients.CreateClient(HttpClientName).SendAsync(request, cancellationToken);
+        return (int)response.StatusCode;
+    }
+
+    private bool Failed(EmailMessage message, int status)
+    {
+        logger.LogWarning("Email ({Kind}) not sent: the provider answered {Status}.", message.Kind, status);
+        return false;
     }
 }
 
@@ -94,7 +122,8 @@ public sealed class AccountEmails(string publicUrl)
         return Message(to, AccountTokens.Verify, "Confirm your email for coh3builds", link,
             "Someone (hopefully you) gave this email for an account on coh3builds.com.",
             "Open this link to confirm it (it works for 48 hours):",
-            "If it was not you, ignore this email: nothing happens without the link.");
+            "If it was not you, ignore this email: nothing happens without the link.") with
+        { Template = "confirm-email", Variables = new Dictionary<string, string> { ["CONFIRM_URL"] = link } };
     }
 
     public EmailMessage Reset(string to, string token)
@@ -103,14 +132,16 @@ public sealed class AccountEmails(string publicUrl)
         return Message(to, AccountTokens.Reset, "Reset your coh3builds password", link,
             "Someone (hopefully you) asked to reset the password of your coh3builds.com account.",
             "Open this link to choose a new password (it works for 1 hour, once):",
-            "If it was not you, ignore this email: your password stays the same.");
+            "If it was not you, ignore this email: your password stays the same.") with
+        { Template = "reset-password", Variables = new Dictionary<string, string> { ["RESET_URL"] = link } };
     }
 
     public EmailMessage PasswordChanged(string to) =>
         Message(to, "password-changed", "Your coh3builds password was changed", null,
             "The password of your coh3builds.com account was just changed.",
             null,
-            $"If it was not you, reset it now from the login page ({PublicUrl}/#/forgot) and use the contact form to tell us.");
+            $"If it was not you, reset it now from the login page ({PublicUrl}/#/forgot) and use the contact form to tell us.") with
+        { Template = "password-changed", Variables = new Dictionary<string, string> { ["FORGOT_URL"] = $"{PublicUrl}/#/forgot" } };
 
     private static EmailMessage Message(string to, string kind, string subject, string? link, string intro, string? action, string outro)
     {

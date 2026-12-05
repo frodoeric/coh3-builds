@@ -64,7 +64,7 @@ if (builder.Configuration["Email:ResendApiKey"]?.Trim() is { Length: > 0 } resen
     var from = builder.Configuration["Email:From"] is { Length: > 0 } configuredFrom ? configuredFrom : "coh3builds <no-reply@coh3builds.com>";
     builder.Services.AddHttpClient(ResendEmailSender.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(10));
     builder.Services.AddSingleton<IEmailSender>(sp => new ResendEmailSender(sp.GetRequiredService<IHttpClientFactory>(), resendKey, from,
-        sp.GetRequiredService<ILogger<ResendEmailSender>>()));
+        sp.GetRequiredService<ILogger<ResendEmailSender>>(), builder.Configuration.GetValue("Email:Templates", true)));
 }
 else
 {

@@ -725,14 +725,13 @@ public sealed class AccountEmailTests
 
     private sealed class Capture : HttpMessageHandler
     {
-        public HttpRequestMessage? Request;
-        public string? Body;
+        public readonly List<(HttpRequestMessage Request, JsonNode Body)> Requests = [];
+        public readonly Queue<HttpStatusCode> Statuses = new();
         public HttpStatusCode Status = HttpStatusCode.OK;
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            Request = request;
-            Body = await request.Content!.ReadAsStringAsync(cancellationToken);
-            return new HttpResponseMessage(Status);
+            Requests.Add((request, JsonNode.Parse(await request.Content!.ReadAsStringAsync(cancellationToken))!));
+            return new HttpResponseMessage(Statuses.Count > 0 ? Statuses.Dequeue() : Status);
         }
     }
 
@@ -741,24 +740,80 @@ public sealed class AccountEmailTests
         public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
     }
 
+    private static ResendEmailSender Sender(Capture capture, bool useTemplates = true) =>
+        new(new Factory(capture), "re_test_key", "coh3builds <no-reply@coh3builds.com>",
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<ResendEmailSender>.Instance, useTemplates);
+
+    private static void AssertInline(JsonNode body, EmailMessage message)
+    {
+        Assert.Equal((message.Subject, message.Text, message.Html), ((string?)body["subject"], (string?)body["text"], (string?)body["html"]));
+        Assert.Null(body["template"]);
+    }
+
     [Fact]
-    public async Task Resend_gets_the_message_with_the_key_as_a_bearer_token()
+    public async Task Resend_gets_the_template_and_its_link_with_the_key_as_a_bearer_token()
     {
         var capture = new Capture();
-        var sender = new ResendEmailSender(new Factory(capture), "re_test_key", "coh3builds <no-reply@coh3builds.com>",
-            Microsoft.Extensions.Logging.Abstractions.NullLogger<ResendEmailSender>.Instance);
         var message = AccountEmails.FromConfig(null).Verify("player@example.com", "tok");
 
-        Assert.True(await sender.SendAsync(message, CancellationToken.None));
+        Assert.True(await Sender(capture).SendAsync(message, CancellationToken.None));
+        var (request, body) = Assert.Single(capture.Requests);
         Assert.Equal(("POST", "https://api.resend.com/emails", "Bearer re_test_key"),
-            (capture.Request!.Method.Method, capture.Request.RequestUri!.ToString(), capture.Request.Headers.Authorization!.ToString()));
-        var body = JsonNode.Parse(capture.Body!)!;
+            (request.Method.Method, request.RequestUri!.ToString(), request.Headers.Authorization!.ToString()));
         Assert.Equal("coh3builds <no-reply@coh3builds.com>", (string?)body["from"]);
         Assert.Equal("player@example.com", (string?)body["to"]![0]);
-        Assert.Equal((message.Subject, message.Text, message.Html), ((string?)body["subject"], (string?)body["text"], (string?)body["html"]));
+        Assert.Equal(message.Subject, (string?)body["subject"]);
+        Assert.Equal("confirm-email", (string?)body["template"]!["id"]);
+        Assert.Equal("https://coh3builds.com/#/verify?token=tok", (string?)body["template"]!["variables"]!["CONFIRM_URL"]);
+        Assert.Null(body["html"]);
+        Assert.Null(body["text"]);
+    }
 
+    [Fact]
+    public void Each_account_email_names_its_template_and_fills_its_link()
+    {
+        var emails = AccountEmails.FromConfig(null);
+        Assert.Equal(("reset-password", "https://coh3builds.com/#/reset?token=t"),
+            (emails.Reset("a@example.com", "t").Template, emails.Reset("a@example.com", "t").Variables!["RESET_URL"]));
+        var changed = emails.PasswordChanged("a@example.com");
+        Assert.Equal(("password-changed", "https://coh3builds.com/#/forgot"), (changed.Template, changed.Variables!["FORGOT_URL"]));
+    }
+
+    [Fact]
+    public async Task A_refused_template_falls_back_to_the_built_in_text_once()
+    {
+        var capture = new Capture();
+        capture.Statuses.Enqueue(HttpStatusCode.UnprocessableEntity);
+        var message = AccountEmails.FromConfig(null).Reset("player@example.com", "tok");
+
+        Assert.True(await Sender(capture).SendAsync(message, CancellationToken.None));
+        Assert.Equal(2, capture.Requests.Count);
+        AssertInline(capture.Requests[1].Body, message);
+
+        capture.Requests.Clear();
         capture.Status = HttpStatusCode.Forbidden;
-        Assert.False(await sender.SendAsync(message, CancellationToken.None));
+        Assert.False(await Sender(capture).SendAsync(message, CancellationToken.None));
+        Assert.Equal(2, capture.Requests.Count);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    public async Task A_busy_or_broken_provider_is_not_asked_twice(HttpStatusCode status)
+    {
+        var capture = new Capture { Status = status };
+        Assert.False(await Sender(capture).SendAsync(AccountEmails.FromConfig(null).Verify("player@example.com", "tok"), CancellationToken.None));
+        Assert.Single(capture.Requests);
+    }
+
+    [Fact]
+    public async Task With_templates_off_the_built_in_text_goes_out()
+    {
+        var capture = new Capture();
+        var message = AccountEmails.FromConfig(null).Verify("player@example.com", "tok");
+
+        Assert.True(await Sender(capture, useTemplates: false).SendAsync(message, CancellationToken.None));
+        AssertInline(Assert.Single(capture.Requests).Body, message);
     }
 }
 

@@ -109,7 +109,10 @@ de cada script na página para o navegador nunca usar uma cópia velha.
   email is already used by another account" (como o usuário já em uso), limitado pelos 5 cadastros por dia por rede.
   **Envio**: `IEmailSender`; `ResendEmailSender` (`POST https://api.resend.com/emails`, `Authorization: Bearer
   <Email:ResendApiKey>`, `from` = `Email:From`, padrão `coh3builds <no-reply@coh3builds.com>`, `HttpClient` do
-  `IHttpClientFactory`, 10 s) quando há chave; sem ela, `LogEmailSender` só loga "Email (<tipo>) not sent: no email
+  `IHttpClientFactory`, 10 s) quando há chave. **Templates do Resend** (`Email:Templates`, padrão `true`): cada e-mail vai
+  como o template publicado de alias `confirm-email`/`reset-password`/`password-changed` (variáveis `CONFIRM_URL`/`RESET_URL`/
+  `FORGOT_URL`; `from` e `subject` mandados mesmo assim); se o Resend recusar com 4xx (não 429), vai de novo com o texto/HTML
+  do código, uma vez. Mudar o texto de um e-mail = editar o template no painel **e** o `AccountEmails` (o reserva); sem ela, `LogEmailSender` só loga "Email (<tipo>) not sent: no email
   provider configured" e, **só** em Development ou com o servidor ouvindo apenas em loopback (`IServerAddressesFeature`),
   também o link. Falha no envio vai para o log só com o tipo e o status/exceção (nunca o endereço, o link ou a chave) e
   o visitante vê só uma mensagem genérica. Os e-mails (texto + HTML simples) **não levam nada que o dono da conta
