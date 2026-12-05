@@ -1416,9 +1416,23 @@ public sealed class TournamentAccessTests
     [Fact]
     public void The_script_is_only_handed_to_an_allowed_account()
     {
-        var access = new TournamentAccess(["frodoeric"], Path.Combine(AppContext.BaseDirectory, "Private", "tournament.js"));
-        Assert.Contains("export function tournamentPage", access.Script(Named("frodoeric")));
-        Assert.Null(access.Script(Named("someone")));
-        Assert.Null(access.Script(null));
+        // The real script lives in the private deploy repository, so the test writes its own.
+        var script = Path.Combine(Path.GetTempPath(), $"tournament-{Guid.NewGuid():N}.js");
+        File.WriteAllText(script, "export function tournamentPage() {}");
+        try
+        {
+            var access = new TournamentAccess(["frodoeric"], script);
+            Assert.Contains("export function tournamentPage", access.Script(Named("frodoeric")));
+            Assert.Null(access.Script(Named("someone")));
+            Assert.Null(access.Script(null));
+        }
+        finally { File.Delete(script); }
+    }
+
+    [Fact]
+    public void A_missing_script_is_a_404_even_for_an_allowed_account()
+    {
+        var access = new TournamentAccess(["frodoeric"], Path.Combine(Path.GetTempPath(), $"missing-{Guid.NewGuid():N}.js"));
+        Assert.Null(access.Script(Named("frodoeric")));
     }
 }
