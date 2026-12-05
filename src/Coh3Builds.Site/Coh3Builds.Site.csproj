@@ -18,6 +18,11 @@
     <PackageReference Include="Microsoft.Data.Sqlite" Version="9.0.23" />
   </ItemGroup>
 
+  <!-- The tournament draft's script: served only to allowed accounts (TournamentAccess), never from wwwroot. -->
+  <ItemGroup>
+    <None Update="Private\**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="Coh3Builds.Site.Tests" />
   </ItemGroup>

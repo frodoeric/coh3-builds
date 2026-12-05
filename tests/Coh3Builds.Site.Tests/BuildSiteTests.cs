@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.Configuration;
 using Coh3Builds.Site;
 using Coh3Builds.GameData.Preprocessing;
 
@@ -1384,5 +1385,40 @@ public sealed class BaseBuildsTests
         Assert.Equal("Gurkha Rifles Section", input.Steps[2].Squad);
         var option = Assert.Single(input.Steps[3].Options!);
         Assert.Equal(("earlyMachineGun", "Wehrmacht", "unit", "Dingo Light Scout Car"), (option.If, option.VsFaction, option.Kind, option.Name));
+    }
+}
+
+public sealed class TournamentAccessTests
+{
+    private static Account Named(string username) => new("id-" + username, username, username, null, DateTimeOffset.UnixEpoch);
+
+    [Fact]
+    public void Only_the_listed_usernames_see_the_draft_in_any_case()
+    {
+        var access = new TournamentAccess(["frodoeric", " "]);
+        Assert.True(access.Allows(Named("frodoeric")));
+        Assert.True(access.Allows(Named("FrodoEric")));
+        Assert.False(access.Allows(Named("someone")));
+        Assert.False(access.Allows(null));
+        Assert.False(new TournamentAccess(null).Allows(Named("frodoeric")));
+    }
+
+    [Fact]
+    public void The_list_comes_from_Site_TournamentUsers()
+    {
+        var config = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Site:TournamentUsers:0"] = "frodoeric" }).Build();
+        Assert.True(TournamentAccess.FromConfig(config, AppContext.BaseDirectory).Allows(Named("frodoeric")));
+        Assert.False(TournamentAccess.FromConfig(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(), AppContext.BaseDirectory)
+            .Allows(Named("frodoeric")));
+    }
+
+    [Fact]
+    public void The_script_is_only_handed_to_an_allowed_account()
+    {
+        var access = new TournamentAccess(["frodoeric"], Path.Combine(AppContext.BaseDirectory, "Private", "tournament.js"));
+        Assert.Contains("export function tournamentPage", access.Script(Named("frodoeric")));
+        Assert.Null(access.Script(Named("someone")));
+        Assert.Null(access.Script(null));
     }
 }

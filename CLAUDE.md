@@ -56,7 +56,7 @@ de cada script na página para o navegador nunca usar uma cópia velha.
   BO3/BO5 marca-se o vencedor de cada jogo; a série acaba quando alguém chega às vitórias necessárias (contadas só até
   aquele jogo). O draft é a lista de escolhas e o estado sai dela (`draftState`), então "Undo" só tira a última. "Copy
   summary" copia o texto para colar no chat do app da Ladder (se o clipboard falhar, aparece numa caixa). **Map pool**
-  fixo em `TOURNAMENT_MAPS` (regra 8.1; a organização pode trocar durante a temporada).
+  fixo em `TOURNAMENT_MAPS` (regra 8.1; a organização pode trocar durante a temporada). **Só para `frodoeric`** (pedido do usuário, 05/12/2026: "deixe visível somente para meu usuário"): `Site:TournamentUsers` (appsettings, nomes de usuário, sem diferenciar maiúsculas; vazio = ninguém) → `TournamentAccess`. O `/api/account/me` diz `tournament: true/false`, o link do menu (`#nav-tournament`) começa `hidden` e o `renderNav` mostra. O código do draft fica **fora do wwwroot** (`Private/tournament.js`, módulo que recebe `h`, `t`, `render`... do `app.js`) e só sai em `GET /api/private/tournament` para conta permitida (404 para os outros, `private, no-store`, endereço sem `.js` para nenhum cache de borda guardar). Sem permissão, `#/tournament` abre a lista como caminho desconhecido. Os textos do i18n e o CSS do draft continuam públicos.
 
 - **Catálogo** (`SiteCatalog`, `GET /api/catalog`): unidades (custo, `buildSeconds`, upgrades de esquadrão), bases,
   upgrades e battlegroups por facção, do resolver do `coh3-data`; cada battlegroup leva a lista de unidades via

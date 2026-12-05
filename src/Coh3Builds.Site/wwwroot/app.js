@@ -1227,6 +1227,9 @@ async function loadMe() {
 }
 
 function renderNav() {
+  // The Tournament link only for the accounts the server allows.
+  const tournament = document.getElementById('nav-tournament');
+  if (tournament) tournament.hidden = !me?.tournament;
   const nav = document.getElementById('account-nav');
   if (!nav) return;
   nav.replaceChildren(...(me
@@ -1728,6 +1731,16 @@ function introPage() {
       h('a', { class: 'btn', href: '#/import' }, t('Import from a replay'))));
 }
 
+// ---------- tournament draft ----------
+// Only for the accounts the server allows (me.tournament): the page's code is not in wwwroot and the server answers 404
+// to anyone else, so the address alone shows the build list like any unknown page.
+
+async function tournamentRoute() {
+  if (!me?.tournament) return listPage();
+  const { tournamentPage } = await import('/api/private/tournament');
+  return tournamentPage({ h, t, render, store, FACTION_LABEL, factionData, getCatalog });
+}
+
 // ---------- routing ----------
 
 async function route() {
@@ -1757,6 +1770,7 @@ async function route() {
       if (params.has('token')) history.replaceState(null, '', `#/edit/${parts[1]}`);
       await editorPage({ id: parts[1] });
     } else if (parts[0] === 'builds') await listPage();
+    else if (parts[0] === 'tournament') await tournamentRoute();
     else if (parts.length === 0) introPage();
     else await listPage();
   } catch (error) {
