@@ -47,16 +47,29 @@ de cada script na página para o navegador nunca usar uma cópia velha.
   de builds é `#/builds`** (o link "Builds" do cabeçalho e os "Back to the builds"); o logo do cabeçalho leva a `#/`.
   Um caminho desconhecido continua abrindo a lista.
 - **Draft do torneio** (`#/tournament`, `tournamentPage` no `app.js`, pedido do usuário em 04/12/2026): picks e bans de
-  uma partida do Ladder Tournament (laddertournament.com.br, regras 7 e 8), uma escolha por vez, **tudo no navegador**
-  (`localStorage['coh3-tournament-draft']`, nada vai ao servidor): uma pessoa faz as escolhas dos dois times. Formato BO1
-  (ladder), BO3 (playoffs/semifinais) ou BO5 (final). Fluxo: o time A (desafiante) escolhe se pega o **lado** (Allies/Axis)
-  ou o **mapa**; o time B pega o outro. O mapa vale para a série toda (regra 7.9); os lados trocam a cada jogo. Em cada
-  jogo, A e depois B banem 1 battlegroup do lado adversário (lista do `/api/catalog`, as duas facções daquele lado). Um ban
-  vale no jogo dele e no seguinte e segue a facção, não o time; um battlegroup só pode ser banido uma vez na série. Em
-  BO3/BO5 marca-se o vencedor de cada jogo; a série acaba quando alguém chega às vitórias necessárias (contadas só até
-  aquele jogo). O draft é a lista de escolhas e o estado sai dela (`draftState`), então "Undo" só tira a última. "Copy
-  summary" copia o texto para colar no chat do app da Ladder (se o clipboard falhar, aparece numa caixa). **Map pool**
-  fixo em `TOURNAMENT_MAPS` (regra 8.1; a organização pode trocar durante a temporada). **Só para `frodoeric`** (pedido do usuário, 05/12/2026: "deixe visível somente para meu usuário"): `Site:TournamentUsers` (appsettings, nomes de usuário, sem diferenciar maiúsculas; vazio = ninguém) → `TournamentAccess`. O `/api/account/me` diz `tournament: true/false`, o link do menu (`#nav-tournament`) começa `hidden` e o `renderNav` mostra. O código do draft fica **fora do wwwroot** (`Private/tournament.js`, módulo que recebe `h`, `t`, `render`... do `app.js`) e só sai em `GET /api/private/tournament` para conta permitida (404 para os outros, `private, no-store`, endereço sem `.js` para nenhum cache de borda guardar). **O `Private/tournament.js` não fica neste repositório público** (fica no `.gitignore`): mora no repositório privado de deploy (`private/tournament.js`), que o copia para `Private/` no publish. Para rodar o draft localmente, copie o arquivo de lá para `src/Coh3Builds.Site/Private/`; sem ele, a rota dá 404 até para conta permitida. O arquivo esteve no histórico público até 05/12/2026. Sem permissão, `#/tournament` abre a lista como caminho desconhecido. Os textos do i18n e o CSS do draft continuam públicos.
+  uma partida do Ladder Tournament (laddertournament.com.br, regras 7 e 8). **O código não fica neste repositório
+  público**: a página (`Private/tournament.js`, no `.gitignore`) e a API dela (um módulo de servidor, ver "Módulos
+  privados" abaixo) moram no repositório privado de deploy, que os copia para `Private/` no publish; o README de lá
+  documenta o draft (desafio entre duas contas, cada time na sua vez ou o desafiante escolhendo tudo, imagens dos
+  mapas). Aqui ficam só o gancho: `Site:TournamentUsers` (appsettings, nomes de usuário, sem diferenciar maiúsculas;
+  vazio = ninguém; pedido do usuário, 05/12/2026: "deixe visível somente para meu usuário") → `TournamentAccess`, que
+  um módulo pode ampliar com `AlsoAllow` (a conta convidada para um draft vê a página) — `IsListed` continua sendo só a
+  lista. O `/api/account/me` diz `tournament: true/false`, o link do menu (`#nav-tournament`) começa `hidden` e o
+  `renderNav` mostra. A página sai só em `GET /api/private/tournament` para conta permitida (404 para os outros,
+  `private, no-store`, endereço sem `.js` para nenhum cache de borda guardar). Para rodar localmente, copie de lá
+  `private/tournament.js` para `src/Coh3Builds.Site/Private/` e o `Coh3Builds.Tournament.dll` compilado para
+  `src/Coh3Builds.Site/Private/extensions/` (ou para o `Private/extensions` da pasta publicada). Sem eles, a rota dá
+  404 até para conta permitida. O draft antigo, só no navegador, esteve no histórico público até 05/12/2026. Os textos
+  do i18n e o CSS daquela versão continuam públicos; a página nova traz os próprios.
+- **Módulos privados** (`SiteExtensions`, `ISiteExtension`, 05/12/2026): no fim do `Program.cs` o site carrega cada
+  `.dll` de `Private/extensions` (relativo ao content root; nenhum por padrão, a pasta não existe aqui) e chama
+  `Map(SiteExtensionHost)`, que dá o `WebApplication` (para mapear rotas), o `IDocumentStore`, a conta logada (`Me`),
+  `FindAccount`/`GetAccount` e o `TournamentAccess`. Dll inválida ou que falha é logada e pulada, nunca derruba o
+  site. **`IDocumentStore`** (`DocumentStore.cs`): documentos JSON genéricos por coleção (`^[a-z0-9_-]{1,40}$`), com
+  id, lista de contas membros (até 16; `ListFor` traz os de uma conta, mais novo primeiro) e versão para concorrência
+  otimista (`Save` com a versão esperada, 0 = criar; devolve null se outro gravou antes). SQLite (tabelas `documents`
+  e `document_members`, no mesmo banco das builds) e Firestore (coleção `ext_<coleção>`, versão checada em transação).
+  Testes no `DocumentStoreContract` (SQLite sempre; Firestore com emulador).
 
 - **Catálogo** (`SiteCatalog`, `GET /api/catalog`): unidades (custo, `buildSeconds`, upgrades de esquadrão), bases,
   upgrades e battlegroups por facção, do resolver do `coh3-data`; cada battlegroup leva a lista de unidades via

@@ -1435,4 +1435,16 @@ public sealed class TournamentAccessTests
         var access = new TournamentAccess(["frodoeric"], Path.Combine(Path.GetTempPath(), $"missing-{Guid.NewGuid():N}.js"));
         Assert.Null(access.Script(Named("frodoeric")));
     }
+
+    [Fact]
+    public void A_module_can_let_more_accounts_in_but_only_the_list_is_listed()
+    {
+        var access = new TournamentAccess(["frodoeric"]);
+        access.AlsoAllow(a => a.Username == "invited");
+
+        Assert.True(access.Allows(Named("invited")));
+        Assert.False(access.IsListed(Named("invited")));
+        Assert.True(access.IsListed(Named("frodoeric")));
+        Assert.False(access.Allows(Named("someone")));
+    }
 }
