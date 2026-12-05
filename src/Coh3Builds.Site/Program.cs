@@ -33,15 +33,18 @@ if (string.Equals(builder.Configuration["Site:Store"], "firestore", StringCompar
     // from the environment when empty; FIRESTORE_EMULATOR_HOST points it to the local emulator instead.
     var key = likeKey ?? throw new InvalidOperationException("Site:Store is 'firestore' but Site:LikeKey is not set.");
     var project = builder.Configuration["Site:FirestoreProject"] is { Length: > 0 } p ? p : null;
-    builder.Services.AddSingleton<IBuildStore>(_ => new FirestoreBuildStore(new Google.Cloud.Firestore.FirestoreDbBuilder
+    builder.Services.AddSingleton(_ => new Google.Cloud.Firestore.FirestoreDbBuilder
     {
         ProjectId = project,
         EmulatorDetection = Google.Api.Gax.EmulatorDetection.EmulatorOrProduction,
-    }.Build(), key));
+    }.Build());
+    builder.Services.AddSingleton<IBuildStore>(s => new FirestoreBuildStore(s.GetRequiredService<Google.Cloud.Firestore.FirestoreDb>(), key));
+    builder.Services.AddSingleton<IDocumentStore>(s => new FirestoreDocumentStore(s.GetRequiredService<Google.Cloud.Firestore.FirestoreDb>()));
 }
 else
 {
     builder.Services.AddSingleton<IBuildStore>(new BuildStore(databasePath, likeKey));
+    builder.Services.AddSingleton<IDocumentStore>(new SqliteDocumentStore(databasePath));
 }
 if (builder.Configuration.GetValue("Site:BehindProxy", false))
 {
@@ -602,6 +605,10 @@ app.MapPost("/api/builds/{id}/view", (string id, HttpRequest request) =>
     var (result, views) = store.View(id, visitor, DateTimeOffset.UtcNow);
     return result == UseResult.NotFound ? Results.NotFound() : Results.Ok(new { views, counted = result == UseResult.Counted });
 }).RequireRateLimiting("views");
+
+// Optional server modules built outside this repository (Private/extensions, copied in at deploy); none here by default.
+SiteExtensions.Load(Path.Combine(app.Environment.ContentRootPath, "Private", "extensions"),
+    new SiteExtensionHost(app, app.Services.GetRequiredService<IDocumentStore>(), store, Me, tournamentAccess));
 
 app.Run();
 
