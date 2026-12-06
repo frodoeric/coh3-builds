@@ -18,6 +18,9 @@ public interface IDocumentStore
     StoredDocument? Get(string collection, string id);
     /// <summary>The documents of a collection that list <paramref name="accountId"/> as a member, most recently changed first.</summary>
     IReadOnlyList<StoredDocument> ListFor(string collection, string accountId);
+    /// <summary>Every document of a collection, most recently changed first, at most <paramref name="limit"/> (an overview for
+    /// a module's admin page; the module decides who may see it).</summary>
+    IReadOnlyList<StoredDocument> ListAll(string collection, int limit = DocumentRules.MaxListAll);
     /// <summary>
     /// Writes a document only if it still is at <paramref name="expectedVersion"/> (0 = it must not exist yet); returns the
     /// new version, or null when someone else changed it first (read it again and retry) or the input is not valid.
@@ -31,6 +34,7 @@ public static partial class DocumentRules
 {
     public const int MaxJsonLength = 200_000;
     public const int MaxMembers = 16;
+    public const int MaxListAll = 500;
 
     [GeneratedRegex("^[a-z0-9_-]{1,40}$")]
     private static partial Regex CollectionPattern();
@@ -94,6 +98,22 @@ public sealed class SqliteDocumentStore : IDocumentStore
             """;
         command.Parameters.AddWithValue("$collection", collection);
         command.Parameters.AddWithValue("$account", accountId);
+        var ids = new List<string>();
+        using (var reader = command.ExecuteReader())
+            while (reader.Read())
+                ids.Add(reader.GetString(0));
+        return ids.Select(id => Read(connection, collection, id)).OfType<StoredDocument>().ToList();
+    }
+
+    public IReadOnlyList<StoredDocument> ListAll(string collection, int limit = DocumentRules.MaxListAll)
+    {
+        if (!DocumentRules.ValidCollection(collection) || limit <= 0)
+            return [];
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT id FROM documents WHERE collection = $collection ORDER BY updated_at DESC LIMIT $limit";
+        command.Parameters.AddWithValue("$collection", collection);
+        command.Parameters.AddWithValue("$limit", Math.Min(limit, DocumentRules.MaxListAll));
         var ids = new List<string>();
         using (var reader = command.ExecuteReader())
             while (reader.Read())
@@ -193,6 +213,16 @@ public sealed class FirestoreDocumentStore(FirestoreDb db, string collectionPref
         // Sorted here, not by the query: array-contains with an order by needs a composite index.
         var query = Collection(collection).WhereArrayContains("members", accountId).GetSnapshotAsync().GetAwaiter().GetResult();
         return query.Documents.Select(From).OrderByDescending(d => d.UpdatedAt).ToList();
+    }
+
+    public IReadOnlyList<StoredDocument> ListAll(string collection, int limit = DocumentRules.MaxListAll)
+    {
+        if (!DocumentRules.ValidCollection(collection) || limit <= 0)
+            return [];
+        // A single-field order needs no composite index.
+        var query = Collection(collection).OrderByDescending("updatedAt").Limit(Math.Min(limit, DocumentRules.MaxListAll))
+            .GetSnapshotAsync().GetAwaiter().GetResult();
+        return query.Documents.Select(From).ToList();
     }
 
     public long? Save(string collection, string id, string json, IReadOnlyList<string> members, long expectedVersion, DateTimeOffset now)

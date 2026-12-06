@@ -42,6 +42,21 @@ public abstract class DocumentStoreContract
     }
 
     [SkippableFact]
+    public void ListAll_returns_the_whole_collection_newest_first_up_to_the_limit()
+    {
+        var store = NewStore();
+        store.Save("drafts", "old", "{}", ["acc1"], 0, Now);
+        store.Save("drafts", "new", "{}", ["acc2"], 0, Now.AddMinutes(5));
+        store.Save("drafts", "nobody", "{}", [], 0, Now.AddMinutes(2));
+        store.Save("other", "x", "{}", ["acc1"], 0, Now.AddMinutes(9));
+
+        Assert.Equal(["new", "nobody", "old"], store.ListAll("drafts").Select(d => d.Id));
+        Assert.Equal(["new"], store.ListAll("drafts", 1).Select(d => d.Id));
+        Assert.Empty(store.ListAll("drafts", 0));
+        Assert.Empty(store.ListAll("../drafts"));
+    }
+
+    [SkippableFact]
     public void Delete_removes_it_and_bad_names_never_reach_the_database()
     {
         var store = NewStore();
