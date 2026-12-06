@@ -66,7 +66,7 @@ de cada script na página para o navegador nunca usar uma cópia velha.
   `Map(SiteExtensionHost)`, que dá o `WebApplication` (para mapear rotas), o `IDocumentStore`, a conta logada (`Me`),
   `FindAccount`/`GetAccount` e o `TournamentAccess`. Dll inválida ou que falha é logada e pulada, nunca derruba o
   site. **`IDocumentStore`** (`DocumentStore.cs`): documentos JSON genéricos por coleção (`^[a-z0-9_-]{1,40}$`), com
-  id, lista de contas membros (até 16; `ListFor` traz os de uma conta, mais novo primeiro) e versão para concorrência
+  id, lista de contas membros (até 16; `ListFor` traz os de uma conta, mais novo primeiro; `ListAll` traz a coleção inteira, até 500, para a página de admin de um módulo) e versão para concorrência
   otimista (`Save` com a versão esperada, 0 = criar; devolve null se outro gravou antes). SQLite (tabelas `documents`
   e `document_members`, no mesmo banco das builds) e Firestore (coleção `ext_<coleção>`, versão checada em transação).
   Testes no `DocumentStoreContract` (SQLite sempre; Firestore com emulador).
