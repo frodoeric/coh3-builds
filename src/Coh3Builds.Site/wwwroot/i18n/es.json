@@ -12,7 +12,6 @@
   "Add email": "Añadir correo",
   "Add steps at or after {time}: those are the ones that repeat.": "Añade pasos a las {time} o después: esos son los que se repiten.",
   "Add text": "Añadir texto",
-  "Address of this build": "Dirección de este build",
   "All": "Todos",
   "All builds": "Todos los builds",
   "Americans": "Estadounidenses",
@@ -51,8 +50,6 @@
   "Condition": "Condición",
   "Confirming your email…": "Confirmando tu correo…",
   "Contact": "Contacto",
-  "Copied": "Copiado",
-  "Copy link": "Copiar enlace",
   "Could not read this replay. Is it a Company of Heroes 3 .rec file from a recent patch?": "No se pudo leer este replay. ¿Es un archivo .rec de Company of Heroes 3 de un parche reciente?",
   "Create account": "Crear cuenta",
   "Create an account": "Crea una cuenta",
@@ -149,7 +146,6 @@
   "Only the author of this build can change it.": "Solo el autor de este build puede modificarlo.",
   "Only the browser that published this build can change it.": "Solo el navegador que publicó este build puede modificarlo.",
   "Only the site owner reads messages. What you write and the contact you leave are kept only to read and answer it; leave the contact empty to stay anonymous. Your address is not stored.": "Solo el dueño del sitio lee los mensajes. Lo que escribes y el contacto que dejas se guardan únicamente para leerlo y responder; deja el contacto vacío para seguir siendo anónimo. Tu dirección no se guarda.",
-  "Open this build on your phone and keep it next to you: the game keeps the whole screen, the phone reads the steps aloud, and its screen stays on while the alarm runs.": "Abre este build en tu móvil y tenlo a tu lado: el juego se queda con toda la pantalla, el móvil lee los pasos en voz alta y su pantalla permanece encendida mientras corre la alarma.",
   "Opponent": "Oponente",
   "Opponent (settles faction-only choices)": "Oponente (resuelve las elecciones que dependen solo de la facción)",
   "Optional. Paste your coh3stats.com player link (coh3stats.com/players/1373102/frodoeric) or just the number.": "Opcional. Pega el enlace de tu jugador en coh3stats.com (coh3stats.com/players/1373102/frodoeric) o solo el número.",
@@ -382,7 +378,6 @@
   "♥ Liked": "♥ Te gusta",
   "✎ Write a text…": "✎ Escribir un texto…",
   "✓ confirmed": "✓ confirmado",
-  "📱 Best on your phone": "📱 Mejor en tu móvil",
   "🔊": "🔊",
   "Voice-guided build orders": "Build orders guiados por voz",
   "Never miss a build order again": "Nunca más te pierdas un build order",
@@ -450,6 +445,7 @@
   "⧉ Floating window": "⧉ Ventana flotante",
   "⧉ Close floating window": "⧉ Cerrar ventana flotante",
   "A small window that stays on top of the game with the clock and the next step": "Una ventana pequeña que queda encima del juego con el reloj y el siguiente paso",
-  "To see it over the game, play in borderless or windowed fullscreen (not exclusive fullscreen).": "Para verla encima del juego, juega en pantalla completa sin bordes o en ventana (no en pantalla completa exclusiva).",
-  "Then {time}: {step}": "Después {time}: {step}"
+  "Then {time}: {step}": "Después {time}: {step}",
+  "A small window that stays on top of the game with the match clock, the next step and a countdown. It flashes each time the voice calls a step. To see it over the game, play in borderless or windowed fullscreen (not exclusive fullscreen).": "Una ventana pequeña que queda encima del juego con el reloj de la partida, el siguiente paso y una cuenta atrás. Parpadea cada vez que la voz anuncia un paso. Para verla encima del juego, juega en pantalla completa sin bordes o en ventana (no en pantalla completa exclusiva).",
+  "Open it when I press Start": "Abrirla al pulsar Start"
 }

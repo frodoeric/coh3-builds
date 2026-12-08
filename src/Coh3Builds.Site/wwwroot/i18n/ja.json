@@ -12,7 +12,6 @@
   "Add email": "メールを追加",
   "Add steps at or after {time}: those are the ones that repeat.": "{time}以降のステップを追加してください。それらが繰り返されます。",
   "Add text": "テキストを追加",
-  "Address of this build": "このビルドのアドレス",
   "All": "すべて",
   "All builds": "すべてのビルド",
   "Americans": "アメリカ軍",
@@ -51,8 +50,6 @@
   "Condition": "条件",
   "Confirming your email…": "メールアドレスを確認中…",
   "Contact": "お問い合わせ",
-  "Copied": "コピーしました",
-  "Copy link": "リンクをコピー",
   "Could not read this replay. Is it a Company of Heroes 3 .rec file from a recent patch?": "このリプレイを読み込めませんでした。最近のパッチの Company of Heroes 3 の .rec ファイルですか?",
   "Create account": "アカウントを作成",
   "Create an account": "アカウントを作成",
@@ -147,7 +144,6 @@
   "Only the author of this build can change it.": "このビルドを変更できるのは作成者のみです。",
   "Only the browser that published this build can change it.": "このビルドを変更できるのは、公開したブラウザのみです。",
   "Only the site owner reads messages. What you write and the contact you leave are kept only to read and answer it; leave the contact empty to stay anonymous. Your address is not stored.": "メッセージを読むのはサイト運営者のみです。書いた内容と残した連絡先は、読んで返信するためだけに保管されます。匿名のままにする場合は連絡先を空欄にしてください。メールアドレスは保存されません。",
-  "Open this build on your phone and keep it next to you: the game keeps the whole screen, the phone reads the steps aloud, and its screen stays on while the alarm runs.": "このビルドをスマートフォンで開いて手元に置いてください。ゲームが画面全体を使い、スマートフォンがステップを読み上げます。アラーム中は画面がオンのままになります。",
   "Opponent": "相手",
   "Opponent (settles faction-only choices)": "相手(陣営のみの選択肢を確定)",
   "Optional. Paste your coh3stats.com player link (coh3stats.com/players/1373102/frodoeric) or just the number.": "任意。coh3stats.comのプレイヤーリンク(coh3stats.com/players/1373102/frodoeric)または数字のみを貼り付けてください。",
@@ -374,7 +370,6 @@
   "♥ Liked": "♥ いいね済み",
   "✎ Write a text…": "✎ テキストを書く…",
   "✓ confirmed": "✓ 確認済み",
-  "📱 Best on your phone": "📱 スマートフォン推奨",
   "🔊": "🔊",
   "Move the timer to this step": "タイマーをこのステップに移動",
   "While the alarm runs, click the step you are on to move the timer there.": "アラーム作動中は、今いるステップをクリックするとタイマーがそこへ移動します。",
@@ -450,6 +445,7 @@
   "⧉ Floating window": "⧉ フローティングウィンドウ",
   "⧉ Close floating window": "⧉ フローティングウィンドウを閉じる",
   "A small window that stays on top of the game with the clock and the next step": "時計と次のステップを表示し、ゲームの上に常に表示される小さなウィンドウ",
-  "To see it over the game, play in borderless or windowed fullscreen (not exclusive fullscreen).": "ゲームの上に表示するには、ボーダーレスまたはウィンドウモードでプレイしてください（排他的フルスクリーンでは表示されません）。",
-  "Then {time}: {step}": "次 {time}：{step}"
+  "Then {time}: {step}": "次 {time}：{step}",
+  "A small window that stays on top of the game with the match clock, the next step and a countdown. It flashes each time the voice calls a step. To see it over the game, play in borderless or windowed fullscreen (not exclusive fullscreen).": "ゲームの上に常に表示される小さなウィンドウです。試合の時計、次のステップ、カウントダウンを表示し、音声がステップを読み上げるたびに点滅します。ゲームの上に表示するには、ボーダーレスまたはウィンドウモードのフルスクリーンでプレイしてください（排他的フルスクリーンでは表示されません）。",
+  "Open it when I press Start": "Start を押したときに開く"
 }

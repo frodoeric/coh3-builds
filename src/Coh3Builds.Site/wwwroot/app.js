@@ -256,7 +256,8 @@ document.addEventListener('visibilitychange', () => { if (alarm?.running) keepSc
 // A small always-on-top window with the clock and the next step, over the game (like Chrome's Live Caption): the
 // Document Picture-in-Picture API, Chromium on a computer only. It opens only on a click, the site cannot place it, and it
 // shows over a borderless or windowed game but not over exclusive fullscreen. A closed one needs another click to come
-// back, so it stays open and lights up each step the voice says instead of popping up.
+// back, so it stays open and lights up each step the voice says instead of popping up. The build page describes it with
+// a checkbox, on by default (prefs.float; owner's request, 08/12/2026): pressing Start opens it (Start is the click).
 const canFloat = () => 'documentPictureInPicture' in window && !onPhone();
 let floating = null; // the open window: { win, update(), said(text) }
 
@@ -455,27 +456,11 @@ function battlegroupSelect(faction, value, onChange) {
     groups.map(b => h('option', { value: b.name, selected: b.name === value }, b.name)));
 }
 
-// A phone (touch screen, small) gets a word that its screen stays on; a computer, the advice to play the alarm on a phone.
+// A phone (touch screen, small) gets a word that its screen stays on.
 const onPhone = () => matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 768;
 
 function phoneTip() {
-  if (onPhone())
-    return 'wakeLock' in navigator ? h('p', { class: 'muted small' }, t('Your screen stays on while the alarm runs.')) : null;
-  // The address to open on the phone, ready to select and copy (the clipboard is not always allowed).
-  const address = h('input', { type: 'text', readonly: true, value: location.href, 'aria-label': t('Address of this build'),
-    onfocus: e => e.target.select() });
-  const copy = h('button', { class: 'btn small', onclick: async () => {
-    try {
-      await navigator.clipboard.writeText(location.href);
-      copy.textContent = t('Copied');
-    } catch {
-      address.focus();
-    }
-  } }, t('Copy link'));
-  return h('div', { class: 'phone-tip' },
-    h('strong', {}, t('📱 Best on your phone')),
-    h('p', {}, t('Open this build on your phone and keep it next to you: the game keeps the whole screen, the phone reads the steps aloud, and its screen stays on while the alarm runs.')),
-    h('div', { class: 'row' }, address, copy));
+  return onPhone() && 'wakeLock' in navigator ? h('p', { class: 'muted small' }, t('Your screen stays on while the alarm runs.')) : null;
 }
 
 function showFlash() {
@@ -624,7 +609,7 @@ async function buildPage(id) {
   const token = tokens()[id];
   // voiceName '' = the best voice of the language (voicesFor); a picked one is remembered per language.
   const settings = { language: p.language, voiceName: p.voices?.[p.language] ?? '', volume: volumeOf(p), lead: Number(p.lead) || 10,
-    opponent: build.vsFaction ?? '', follow: p.follow ?? true };
+    opponent: build.vsFaction ?? '', follow: p.follow ?? true, float: p.float ?? true };
 
   const clockEl = h('div', { class: 'clock' }, '0:00');
   const nextEl = h('div', { class: 'next-line muted' }, t('Press Start when the match begins.'));
@@ -640,6 +625,8 @@ async function buildPage(id) {
     .then(result => { if (result) { build.views = result.views; showUses(); } })
     .catch(() => {});
   const startBtn = h('button', { class: 'btn primary big', onclick: () => {
+    // Start is the click the floating window needs: with the box ticked it opens here, before anything else.
+    if (!alarm.running && settings.float && canFloat() && !floating) openFloat();
     if (!alarm.running && !useSent) {
       useSent = true;
       api(`/api/builds/${build.id}/use`, { method: 'POST', headers: { 'X-Visitor': visitorId() } })
@@ -791,8 +778,7 @@ async function buildPage(id) {
     };
   }
 
-  const floatBtn = canFloat() ? h('button', { class: 'btn', onclick: async () => {
-    if (floating) { floating.win.close(); return; }
+  async function openFloat() {
     try {
       const win = await openFloatingWindow(() => { if (floating?.win === win) floating = null; showFloatBtn(); });
       floating = floatingView(win);
@@ -801,7 +787,8 @@ async function buildPage(id) {
       floating = null; // refused (no click, or the browser said no): the page goes on as before
     }
     showFloatBtn();
-  } }) : null;
+  }
+  const floatBtn = canFloat() ? h('button', { class: 'btn', onclick: () => { if (floating) floating.win.close(); else openFloat(); } }) : null;
   function showFloatBtn() {
     if (!floatBtn) return;
     floatBtn.textContent = floating ? t('⧉ Close floating window') : t('⧉ Floating window');
@@ -843,8 +830,7 @@ async function buildPage(id) {
   const player = h('aside', { class: 'player' },
     clockEl, nextEl,
     h('div', { class: 'row', style: null }, startBtn, h('span', { class: 'spacer' }), shiftBtn(-5), shiftBtn(5)),
-    floatBtn ? h('div', { class: 'float-row' }, floatBtn,
-      h('p', { class: 'muted small' }, t('To see it over the game, play in borderless or windowed fullscreen (not exclusive fullscreen).'))) : null,
+    floatBtn ? h('div', { class: 'float-row' }, floatBtn) : null,
     h('label', { class: 'field' }, t('Opponent (settles faction-only choices)'),
       factionSelect(settings.opponent, v => { settings.opponent = v; setupAlarm(); }, { allowAny: true, anyLabel: t('Unknown') })),
     h('div', { class: 'row' },
@@ -935,7 +921,13 @@ async function buildPage(id) {
     h('div', { class: 'meta' }, byline(build), usesEl),
     build.notes ? h('p', {}, build.notes) : null,
     actions,
-    onPhone() ? null : phoneTip(),
+    canFloat() ? h('div', { class: 'float-tip' },
+      h('strong', {}, t('⧉ Floating window')),
+      h('p', {}, t('A small window that stays on top of the game with the match clock, the next step and a countdown. It flashes each time the voice calls a step. To see it over the game, play in borderless or windowed fullscreen (not exclusive fullscreen).')),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: settings.float, onchange: e => {
+        settings.float = e.target.checked;
+        savePrefs({ float: settings.float });
+      } }), t('Open it when I press Start'))) : null,
     h('div', { class: 'build-layout' }, h('div', {}, h('h2', {}, t('Steps (one line per unit)')),
       h('p', { class: 'muted small' }, t('While the alarm runs, click the step you are on to move the timer there.')),
       incompleteWarning(unknownSteps(build).size), stepsEl,

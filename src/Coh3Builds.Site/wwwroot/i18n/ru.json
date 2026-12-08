@@ -12,7 +12,6 @@
   "Add email": "Добавить почту",
   "Add steps at or after {time}: those are the ones that repeat.": "Добавь шаги в {time} или позже: именно они будут повторяться.",
   "Add text": "Добавить текст",
-  "Address of this build": "Адрес этого билда",
   "All": "Все",
   "All builds": "Все билды",
   "Americans": "Американцы",
@@ -51,8 +50,6 @@
   "Condition": "Условие",
   "Confirming your email…": "Подтверждаем почту…",
   "Contact": "Контакт",
-  "Copied": "Скопировано",
-  "Copy link": "Копировать ссылку",
   "Could not read this replay. Is it a Company of Heroes 3 .rec file from a recent patch?": "Не удалось прочитать этот реплей. Это файл .rec из Company of Heroes 3 с недавнего патча?",
   "Create account": "Создать аккаунт",
   "Create an account": "Создай аккаунт",
@@ -147,7 +144,6 @@
   "Only the author of this build can change it.": "Изменить этот билд может только его автор.",
   "Only the browser that published this build can change it.": "Изменить этот билд может только браузер, в котором он был опубликован.",
   "Only the site owner reads messages. What you write and the contact you leave are kept only to read and answer it; leave the contact empty to stay anonymous. Your address is not stored.": "Сообщения читает только владелец сайта. Текст и оставленный контакт хранятся лишь для того, чтобы прочитать и ответить; оставь контакт пустым, чтобы остаться анонимным. Твой адрес не сохраняется.",
-  "Open this build on your phone and keep it next to you: the game keeps the whole screen, the phone reads the steps aloud, and its screen stays on while the alarm runs.": "Открой этот билд на телефоне и положи рядом: игра занимает весь экран, а телефон зачитывает шаги вслух, и его экран не гаснет, пока работает будильник.",
   "Opponent": "Противник",
   "Opponent (settles faction-only choices)": "Противник (определяет выбор, зависящий только от фракции)",
   "Optional. Paste your coh3stats.com player link (coh3stats.com/players/1373102/frodoeric) or just the number.": "Необязательно. Вставь ссылку на свой профиль игрока на coh3stats.com (coh3stats.com/players/1373102/frodoeric) или просто номер.",
@@ -374,7 +370,6 @@
   "♥ Liked": "♥ Нравится",
   "✎ Write a text…": "✎ Написать текст…",
   "✓ confirmed": "✓ подтверждена",
-  "📱 Best on your phone": "📱 Лучше всего на телефоне",
   "🔊": "🔊",
   "Move the timer to this step": "Перевести таймер на этот шаг",
   "While the alarm runs, click the step you are on to move the timer there.": "Пока идёт таймер, нажми на шаг, на котором ты сейчас, чтобы перевести таймер туда.",
@@ -450,6 +445,7 @@
   "⧉ Floating window": "⧉ Плавающее окно",
   "⧉ Close floating window": "⧉ Закрыть плавающее окно",
   "A small window that stays on top of the game with the clock and the next step": "Маленькое окно поверх игры с часами и следующим шагом",
-  "To see it over the game, play in borderless or windowed fullscreen (not exclusive fullscreen).": "Чтобы видеть его поверх игры, играйте в полноэкранном режиме без рамки или в окне (не в эксклюзивном полноэкранном).",
-  "Then {time}: {step}": "Затем {time}: {step}"
+  "Then {time}: {step}": "Затем {time}: {step}",
+  "A small window that stays on top of the game with the match clock, the next step and a countdown. It flashes each time the voice calls a step. To see it over the game, play in borderless or windowed fullscreen (not exclusive fullscreen).": "Небольшое окно поверх игры: часы матча, следующий шаг и обратный отсчёт. Оно мигает каждый раз, когда голос объявляет шаг. Чтобы видеть его поверх игры, играйте в полноэкранном режиме без рамки или в окне (не в эксклюзивном полноэкранном режиме).",
+  "Open it when I press Start": "Открывать при нажатии Start"
 }

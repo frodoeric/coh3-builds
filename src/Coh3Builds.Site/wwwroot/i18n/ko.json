@@ -12,7 +12,6 @@
   "Add email": "이메일 추가",
   "Add steps at or after {time}: those are the ones that repeat.": "{time} 이후의 단계를 추가하세요. 그 단계들이 반복돼요.",
   "Add text": "텍스트 추가",
-  "Address of this build": "이 빌드의 주소",
   "All": "전체",
   "All builds": "모든 빌드",
   "Americans": "미군",
@@ -51,8 +50,6 @@
   "Condition": "조건",
   "Confirming your email…": "이메일을 확인하는 중…",
   "Contact": "연락처",
-  "Copied": "복사됨",
-  "Copy link": "링크 복사",
   "Could not read this replay. Is it a Company of Heroes 3 .rec file from a recent patch?": "이 리플레이를 읽을 수 없어요. 최근 패치의 Company of Heroes 3 .rec 파일이 맞나요?",
   "Create account": "계정 만들기",
   "Create an account": "계정 만들기",
@@ -147,7 +144,6 @@
   "Only the author of this build can change it.": "이 빌드는 작성자만 수정할 수 있어요.",
   "Only the browser that published this build can change it.": "이 빌드를 게시한 브라우저에서만 수정할 수 있어요.",
   "Only the site owner reads messages. What you write and the contact you leave are kept only to read and answer it; leave the contact empty to stay anonymous. Your address is not stored.": "메시지는 사이트 운영자만 읽어요. 작성한 내용과 남긴 연락처는 읽고 답변하는 데에만 보관해요. 익명을 원하시면 연락처를 비워 두세요. 주소는 저장하지 않아요.",
-  "Open this build on your phone and keep it next to you: the game keeps the whole screen, the phone reads the steps aloud, and its screen stays on while the alarm runs.": "이 빌드를 휴대폰에서 열어 옆에 두세요. 게임이 화면 전체를 쓰고, 휴대폰이 단계를 소리 내어 읽어 주며, 알람이 실행되는 동안 휴대폰 화면이 켜져 있어요.",
   "Opponent": "상대",
   "Opponent (settles faction-only choices)": "상대 (진영만으로 정해지는 선택에 적용)",
   "Optional. Paste your coh3stats.com player link (coh3stats.com/players/1373102/frodoeric) or just the number.": "선택 사항이에요. coh3stats.com 플레이어 링크(coh3stats.com/players/1373102/frodoeric) 또는 숫자만 붙여넣으세요.",
@@ -374,7 +370,6 @@
   "♥ Liked": "♥ 좋아요함",
   "✎ Write a text…": "✎ 텍스트 쓰기…",
   "✓ confirmed": "✓ 확인됨",
-  "📱 Best on your phone": "📱 휴대폰에서 가장 좋아요",
   "🔊": "🔊",
   "Move the timer to this step": "타이머를 이 단계로 이동",
   "While the alarm runs, click the step you are on to move the timer there.": "알람이 돌아가는 동안 지금 진행 중인 단계를 클릭하면 타이머가 그곳으로 이동해요.",
@@ -450,6 +445,7 @@
   "⧉ Floating window": "⧉ 플로팅 창",
   "⧉ Close floating window": "⧉ 플로팅 창 닫기",
   "A small window that stays on top of the game with the clock and the next step": "시계와 다음 단계를 보여 주며 게임 위에 떠 있는 작은 창",
-  "To see it over the game, play in borderless or windowed fullscreen (not exclusive fullscreen).": "게임 위에 보이게 하려면 테두리 없는 전체 화면이나 창 모드로 플레이하세요(전용 전체 화면에서는 보이지 않습니다).",
-  "Then {time}: {step}": "그다음 {time}: {step}"
+  "Then {time}: {step}": "그다음 {time}: {step}",
+  "A small window that stays on top of the game with the match clock, the next step and a countdown. It flashes each time the voice calls a step. To see it over the game, play in borderless or windowed fullscreen (not exclusive fullscreen).": "게임 위에 항상 떠 있는 작은 창으로, 경기 시계, 다음 단계, 카운트다운을 보여 줍니다. 음성이 단계를 알릴 때마다 깜박입니다. 게임 위에 보이게 하려면 테두리 없는 창 모드나 창 모드 전체 화면으로 플레이하세요(전용 전체 화면에서는 보이지 않습니다).",
+  "Open it when I press Start": "Start를 누르면 열기"
 }
