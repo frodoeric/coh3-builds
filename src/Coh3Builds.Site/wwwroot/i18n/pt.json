@@ -445,5 +445,11 @@
   "{team} then picks the other one.": "{team} escolhe o outro depois.",
   "{team} wins the series {score}.": "{team} vence a série por {score}.",
   "↶ Undo": "↶ Desfazer",
-  "Tournament": "Torneio"
+  "Tournament": "Torneio",
+  "Floating window": "Janela flutuante",
+  "⧉ Floating window": "⧉ Janela flutuante",
+  "⧉ Close floating window": "⧉ Fechar janela flutuante",
+  "A small window that stays on top of the game with the clock and the next step": "Uma janela pequena que fica por cima do jogo com o relógio e o próximo passo",
+  "To see it over the game, play in borderless or windowed fullscreen (not exclusive fullscreen).": "Para vê-la por cima do jogo, jogue em tela cheia sem bordas ou em janela (não em tela cheia exclusiva).",
+  "Then {time}: {step}": "Depois {time}: {step}"
 }

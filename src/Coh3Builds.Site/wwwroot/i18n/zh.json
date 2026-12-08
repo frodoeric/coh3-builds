@@ -445,5 +445,11 @@
   "{team} then picks the other one.": "随后由 {team} 选择另一项。",
   "{team} wins the series {score}.": "{team} 以 {score} 赢得系列赛。",
   "↶ Undo": "↶ 撤销",
-  "Tournament": "比赛"
+  "Tournament": "比赛",
+  "Floating window": "浮动窗口",
+  "⧉ Floating window": "⧉ 浮动窗口",
+  "⧉ Close floating window": "⧉ 关闭浮动窗口",
+  "A small window that stays on top of the game with the clock and the next step": "一个显示计时和下一步、始终位于游戏上方的小窗口",
+  "To see it over the game, play in borderless or windowed fullscreen (not exclusive fullscreen).": "要让它显示在游戏上方，请使用无边框全屏或窗口模式（独占全屏下不会显示）。",
+  "Then {time}: {step}": "然后 {time}：{step}"
 }

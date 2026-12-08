@@ -255,9 +255,9 @@ export function clock(seconds) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-/** Plays a build. onChange() is called on every tick and state change. */
+/** Plays a build. onChange() is called on every tick and state change; onSay(steps, text) when a warning is said. */
 export class BuildAlarm {
-  constructor({ steps, signals, language, voiceName = '', volume = 1, leadSeconds, onChange }) {
+  constructor({ steps, signals, language, voiceName = '', volume = 1, leadSeconds, onChange, onSay }) {
     this.steps = steps;
     this.signals = signals;
     this.language = language; // a voice language: 'en-US', 'pt-BR', 'de-DE'...
@@ -265,6 +265,7 @@ export class BuildAlarm {
     this.volume = volume; // 0 to 1, for the voice and the beeps alike
     this.leadSeconds = leadSeconds;
     this.onChange = onChange;
+    this.onSay = onSay;
     this.running = false;
     this.startedAt = 0;
     this.delays = []; // ms each warning came after its due moment
@@ -346,7 +347,9 @@ export class BuildAlarm {
       }
     });
     if (warnings.length > 0) {
-      this.say(warningText(warnings, Math.min(...warnings.map(s => s.at)) - elapsed, this.signals, this.phrases));
+      const text = warningText(warnings, Math.min(...warnings.map(s => s.at)) - elapsed, this.signals, this.phrases);
+      this.say(text);
+      this.onSay?.(warnings, text);
     } else if (beep) {
       this.beep();
     }

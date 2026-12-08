@@ -309,7 +309,15 @@ de cada script na página para o navegador nunca usar uma cópia velha.
   clique não faz nada. **Rolagem automática** do próximo passo (`followNext`), menos
   nos 8 s depois de o visitante rolar à mão; com a página escondida pula sem animar. **No celular**: a página mostra
   "📱 Best on your phone" no computador; com o alarme tocando, a tela não apaga (Screen Wake Lock) e sair da página
-  pergunta antes (clique em link do site, botão voltar via `hashchange` + `pushState`, `beforeunload`).
+  pergunta antes (clique em link do site, botão voltar via `hashchange` + `pushState`, `beforeunload`). **Janela
+  flutuante** (pedido do usuário, 08/12/2026, como a Legenda Instantânea do Chrome): "⧉ Floating window" no painel do
+  alarme abre, com Document Picture-in-Picture (só Chromium no computador; sem a API, o botão some), uma janela ~320×140
+  sempre por cima: relógio, próximo passo (ícone, nome, contagem até a hora de pedir), o seguinte menor, e a cada aviso
+  falado (`onSay` do `BuildAlarm`) moldura âmbar piscando + o texto dito por 5 s. Só abre com clique e o site não a
+  posiciona; aparece sobre o jogo em tela cheia sem bordas/janela, não na exclusiva (dito ao lado do botão). Fica aberta
+  (fechada, só volta com outro clique). Os estilos são o `styles.css` ligado de novo (`<link>`, a CSP não deixa `<style>`),
+  classes `body.pip`/`.pip-*`. Tem só **Start** (some com o alarme tocando: um clique perdido num Stop sobre o jogo zeraria
+  o relógio). Fechar a janela (`pagehide`) volta o botão; sair da página do build a fecha.
 - **Ícones de bases e upgrades**: o `icon_name` de ability/upgrade fica em `<x>_bag.ui_info.icon_name`; o índice guarda
   isso (`BlueprintIndexBuilder.FindIconInBag`), `UnitCatalog.BuildingIcons` dá o ícone por base (pasta da facção antes
   de `common/`) e `UpgradeCatalogEntry.IconName` o do upgrade. No site vão em `FactionCatalog.Icons`, com ⌂/▲ no canto.

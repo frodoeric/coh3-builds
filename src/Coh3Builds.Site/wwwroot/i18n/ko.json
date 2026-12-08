@@ -445,5 +445,11 @@
   "{team} then picks the other one.": "그다음 {team}이(가) 나머지를 고릅니다.",
   "{team} wins the series {score}.": "{team}이(가) 시리즈를 {score}로 이겼습니다.",
   "↶ Undo": "↶ 되돌리기",
-  "Tournament": "대회"
+  "Tournament": "대회",
+  "Floating window": "플로팅 창",
+  "⧉ Floating window": "⧉ 플로팅 창",
+  "⧉ Close floating window": "⧉ 플로팅 창 닫기",
+  "A small window that stays on top of the game with the clock and the next step": "시계와 다음 단계를 보여 주며 게임 위에 떠 있는 작은 창",
+  "To see it over the game, play in borderless or windowed fullscreen (not exclusive fullscreen).": "게임 위에 보이게 하려면 테두리 없는 전체 화면이나 창 모드로 플레이하세요(전용 전체 화면에서는 보이지 않습니다).",
+  "Then {time}: {step}": "그다음 {time}: {step}"
 }

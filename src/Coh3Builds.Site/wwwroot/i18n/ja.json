@@ -445,5 +445,11 @@
   "{team} then picks the other one.": "その後 {team} が残りを選びます。",
   "{team} wins the series {score}.": "{team} がシリーズを {score} で制しました。",
   "↶ Undo": "↶ 元に戻す",
-  "Tournament": "大会"
+  "Tournament": "大会",
+  "Floating window": "フローティングウィンドウ",
+  "⧉ Floating window": "⧉ フローティングウィンドウ",
+  "⧉ Close floating window": "⧉ フローティングウィンドウを閉じる",
+  "A small window that stays on top of the game with the clock and the next step": "時計と次のステップを表示し、ゲームの上に常に表示される小さなウィンドウ",
+  "To see it over the game, play in borderless or windowed fullscreen (not exclusive fullscreen).": "ゲームの上に表示するには、ボーダーレスまたはウィンドウモードでプレイしてください（排他的フルスクリーンでは表示されません）。",
+  "Then {time}: {step}": "次 {time}：{step}"
 }
