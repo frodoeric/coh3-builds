@@ -167,7 +167,6 @@ input.search { background: var(--surface); border: 1px solid var(--line); border
 .delay { font: 12px var(--font-mono); color: var(--muted); text-align: center; }
 .float-row { display: flex; flex-direction: column; gap: 4px; }
 .float-row .btn { align-self: flex-start; }
-.float-row p { margin: 0; }
 
 /* The floating window (Document Picture-in-Picture, app.js): about 320×140, dark like the player. A warning the voice
    says lights it up (.said): a thick amber frame that flashes, and the words said in place of the "Then" line. */
@@ -249,10 +248,8 @@ body.pip.said .pip-then { display: none; }
 p.muted.small { font-size: 12px; margin: 2px 0 0; }
 
 /* The alarm on a phone: advice shown on computers. */
-.phone-tip { border: 1px dashed var(--line); border-left: 3px solid var(--accent-fill); border-radius: var(--radius); padding: 8px 12px; margin: 12px 0 0; font-size: 13px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
-.phone-tip p { margin: 0; color: var(--muted); flex: 1 1 380px; }
-.phone-tip .row { flex: 1 1 320px; }
-.phone-tip input { flex: 1; min-width: 0; font-size: 12px; }
+.float-tip { border: 1px dashed var(--line); border-left: 3px solid var(--accent-fill); border-radius: var(--radius); padding: 8px 12px; margin: 12px 0 0; font-size: 13px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.float-tip p { margin: 0; color: var(--muted); flex: 1 1 380px; }
 
 /* Accounts: login/sign-up forms, profile pages and the menu. */
 .account-nav { display: flex; gap: 12px; align-items: center; }

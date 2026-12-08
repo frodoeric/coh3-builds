@@ -12,7 +12,6 @@
   "Add email": "添加邮箱",
   "Add steps at or after {time}: those are the ones that repeat.": "在 {time} 或之后添加步骤，这些步骤会循环重复。",
   "Add text": "添加文字",
-  "Address of this build": "此出兵顺序的链接",
   "All": "全部",
   "All builds": "全部出兵顺序",
   "Americans": "美军",
@@ -51,8 +50,6 @@
   "Condition": "条件",
   "Confirming your email…": "正在确认你的邮箱…",
   "Contact": "联系方式",
-  "Copied": "已复制",
-  "Copy link": "复制链接",
   "Could not read this replay. Is it a Company of Heroes 3 .rec file from a recent patch?": "无法读取此录像。它是近期版本的 Company of Heroes 3 .rec 文件吗？",
   "Create account": "创建账号",
   "Create an account": "注册账号",
@@ -147,7 +144,6 @@
   "Only the author of this build can change it.": "只有此出兵顺序的作者可以修改。",
   "Only the browser that published this build can change it.": "只有发布此出兵顺序的浏览器可以修改。",
   "Only the site owner reads messages. What you write and the contact you leave are kept only to read and answer it; leave the contact empty to stay anonymous. Your address is not stored.": "留言只有站长能看到。你写的内容和留下的联系方式仅用于阅读和回复；联系方式留空即可匿名。我们不会保存你的地址。",
-  "Open this build on your phone and keep it next to you: the game keeps the whole screen, the phone reads the steps aloud, and its screen stays on while the alarm runs.": "在手机上打开此出兵顺序并放在手边：游戏占满整个屏幕，手机朗读各个步骤，闹钟运行期间手机屏幕保持常亮。",
   "Opponent": "对手",
   "Opponent (settles faction-only choices)": "对手（用于确定只看阵营的选择）",
   "Optional. Paste your coh3stats.com player link (coh3stats.com/players/1373102/frodoeric) or just the number.": "可选。粘贴你的 coh3stats.com 玩家链接（coh3stats.com/players/1373102/frodoeric）或只填数字。",
@@ -374,7 +370,6 @@
   "♥ Liked": "♥ 已赞",
   "✎ Write a text…": "✎ 写一段文字…",
   "✓ confirmed": "✓ 已确认",
-  "📱 Best on your phone": "📱 手机上体验最佳",
   "🔊": "🔊",
   "Move the timer to this step": "将计时器跳到此步骤",
   "While the alarm runs, click the step you are on to move the timer there.": "计时器运行时，点击你当前所在的步骤，计时器就会跳到那里。",
@@ -450,6 +445,7 @@
   "⧉ Floating window": "⧉ 浮动窗口",
   "⧉ Close floating window": "⧉ 关闭浮动窗口",
   "A small window that stays on top of the game with the clock and the next step": "一个显示计时和下一步、始终位于游戏上方的小窗口",
-  "To see it over the game, play in borderless or windowed fullscreen (not exclusive fullscreen).": "要让它显示在游戏上方，请使用无边框全屏或窗口模式（独占全屏下不会显示）。",
-  "Then {time}: {step}": "然后 {time}：{step}"
+  "Then {time}: {step}": "然后 {time}：{step}",
+  "A small window that stays on top of the game with the match clock, the next step and a countdown. It flashes each time the voice calls a step. To see it over the game, play in borderless or windowed fullscreen (not exclusive fullscreen).": "一个始终显示在游戏上方的小窗口，显示比赛时钟、下一步和倒计时。每当语音播报一个步骤时它会闪烁。要让它显示在游戏上方，请使用无边框或窗口化全屏（不要用独占全屏）。",
+  "Open it when I press Start": "按下 Start 时打开"
 }
