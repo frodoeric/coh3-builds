@@ -252,6 +252,33 @@ async function keepScreenOn(on) {
 }
 document.addEventListener('visibilitychange', () => { if (alarm?.running) keepScreenOn(true); });
 
+// ---------- floating window ----------
+// A small always-on-top window with the clock and the next step, over the game (like Chrome's Live Caption): the
+// Document Picture-in-Picture API, Chromium on a computer only. It opens only on a click, the site cannot place it, and it
+// shows over a borderless or windowed game but not over exclusive fullscreen. A closed one needs another click to come
+// back, so it stays open and lights up each step the voice says instead of popping up.
+const canFloat = () => 'documentPictureInPicture' in window && !onPhone();
+let floating = null; // the open window: { win, update(), said(text) }
+
+/** Opens the window (call it on a click) with the page's style sheets; onClose runs when it closes, however it closes. */
+async function openFloatingWindow(onClose) {
+  const win = await window.documentPictureInPicture.requestWindow({ width: 320, height: 140 });
+  const doc = win.document;
+  // The CSP allows only the site's own style sheets (no <style>), so the page's are linked again, as MDN does for linked ones.
+  for (const sheet of document.styleSheets) {
+    if (!sheet.href) continue;
+    const link = doc.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = sheet.href;
+    doc.head.append(link);
+  }
+  doc.documentElement.lang = document.documentElement.lang;
+  doc.title = t('Floating window');
+  doc.body.className = 'pip';
+  win.addEventListener('pagehide', onClose, { once: true });
+  return win;
+}
+
 function parseClock(text) {
   const match = /^\s*(?:(\d{1,2}):)?(\d{1,2})\s*$/.exec(text ?? '');
   if (!match) return null;
@@ -639,7 +666,7 @@ async function buildPage(id) {
     alarm?.stop();
     const steps = alarmSteps();
     alarm = new BuildAlarm({ steps, signals: catalog.signals, language: settings.language, voiceName: settings.voiceName, volume: settings.volume,
-      leadSeconds: settings.lead, onChange: update });
+      leadSeconds: settings.lead, onChange: update, onSay: (_, text) => floating?.said(text) });
     followed = null;
     // One row per unit of the first time through; the loop's later rounds light up the same rows.
     rows = steps.filter(step => step.round === 0).map(step => ({
@@ -695,6 +722,7 @@ async function buildPage(id) {
     if (nextStep) {
       nextEl.textContent = `${t('Next at {time}', { time: clock(nextStep.at) })}${nextStep.round > 0 ? ` (${t('loop, round {n}', { n: nextStep.round + 1 })})` : ''}: ${stepLabel(nextStep)}`;
     } else if (alarm.running) nextEl.textContent = t('Last step done.');
+    floating?.update();
     const stats = alarm.delayStats();
     delayEl.textContent = stats ? t('Timer delay over {count} warnings: avg {avg} ms, max {max} ms', { count: stats.count, avg: Math.round(stats.avg), max: Math.round(stats.max) }) : '';
   }
@@ -709,6 +737,78 @@ async function buildPage(id) {
     const smooth = !document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches;
     row.scrollIntoView({ block: 'center', behavior: smooth ? 'smooth' : 'auto' });
   }
+
+  // The floating window (canFloat): the clock, the next step with a countdown to when to order it, and the one after.
+  // Each warning the voice says lights it up for a few seconds with the words said, to be caught at a glance even muted.
+  function floatingView(win) {
+    const doc = win.document;
+    const clockBox = h('div', { class: 'pip-clock' });
+    // Start only: the window floats over the game, where a stray click on a Stop would throw the match's timer away.
+    const toggle = h('button', { class: 'btn small primary', onclick: () => { if (!alarm.running) startBtn.click(); } }, t('Start'));
+    const iconBox = h('span', { class: 'pip-icon' });
+    const nameEl = h('div', { class: 'pip-name' });
+    const countEl = h('div', { class: 'pip-count' });
+    const thenEl = h('div', { class: 'pip-then' });
+    const saidEl = h('div', { class: 'pip-said', 'aria-live': 'polite' });
+    doc.body.append(h('div', { class: 'pip-top' }, clockBox, toggle),
+      h('div', { class: 'pip-next' }, iconBox, nameEl, countEl), thenEl, saidEl);
+    let shownStep;
+    let saidTimer = 0;
+    return {
+      win,
+      update() {
+        const elapsed = alarm.elapsed();
+        clockBox.textContent = clock(elapsed);
+        toggle.hidden = alarm.running;
+        // Stopped, it shows how the build begins.
+        const index = alarm.running ? alarm.nextIndex() : 0;
+        const step = alarm.steps[index] ?? null;
+        if (step !== shownStep) {
+          shownStep = step;
+          const icon = step ? iconFor(step, build.faction, true) : null;
+          // Its address made absolute: the floating window is a blank page of its own.
+          const img = icon?.querySelector('img');
+          if (img) img.src = img.src;
+          iconBox.replaceChildren(...(icon ? [icon] : []));
+          nameEl.textContent = step ? stepLabel(step) : alarm.running ? t('Last step done.') : '';
+          nameEl.title = nameEl.textContent;
+        }
+        const left = step ? step.at - elapsed : 0;
+        countEl.textContent = !step ? '' : alarm.running ? clock(Math.ceil(left)) : clock(step.at);
+        countEl.classList.toggle('soon', !!step && alarm.running && left <= alarm.leadSeconds);
+        const after = step && alarm.running ? alarm.steps[index + 1] : null;
+        thenEl.textContent = !alarm.running ? t('Press Start when the match begins.')
+          : after ? t('Then {time}: {step}', { time: clock(after.at), step: stepLabel(after) }) : '';
+      },
+      said(text) {
+        saidEl.textContent = text;
+        doc.body.classList.remove('said');
+        void doc.body.offsetWidth; // starts the flash again for a warning right after another
+        doc.body.classList.add('said');
+        win.clearTimeout(saidTimer);
+        saidTimer = win.setTimeout(() => doc.body.classList.remove('said'), 5000);
+      },
+    };
+  }
+
+  const floatBtn = canFloat() ? h('button', { class: 'btn', onclick: async () => {
+    if (floating) { floating.win.close(); return; }
+    try {
+      const win = await openFloatingWindow(() => { if (floating?.win === win) floating = null; showFloatBtn(); });
+      floating = floatingView(win);
+      floating.update();
+    } catch {
+      floating = null; // refused (no click, or the browser said no): the page goes on as before
+    }
+    showFloatBtn();
+  } }) : null;
+  function showFloatBtn() {
+    if (!floatBtn) return;
+    floatBtn.textContent = floating ? t('⧉ Close floating window') : t('⧉ Floating window');
+    floatBtn.setAttribute('aria-pressed', String(!!floating));
+    floatBtn.title = t('A small window that stays on top of the game with the clock and the next step');
+  }
+  showFloatBtn();
 
   const shiftBtn = seconds => h('button', { class: 'btn', title: seconds > 0 ? t('The game is ahead') : t('The game is behind'), onclick: () => alarm.shift(seconds) },
     seconds > 0 ? `+${seconds} s` : `−${-seconds} s`);
@@ -743,6 +843,8 @@ async function buildPage(id) {
   const player = h('aside', { class: 'player' },
     clockEl, nextEl,
     h('div', { class: 'row', style: null }, startBtn, h('span', { class: 'spacer' }), shiftBtn(-5), shiftBtn(5)),
+    floatBtn ? h('div', { class: 'float-row' }, floatBtn,
+      h('p', { class: 'muted small' }, t('To see it over the game, play in borderless or windowed fullscreen (not exclusive fullscreen).'))) : null,
     h('label', { class: 'field' }, t('Opponent (settles faction-only choices)'),
       factionSelect(settings.opponent, v => { settings.opponent = v; setupAlarm(); }, { allowAny: true, anyLabel: t('Unknown') })),
     h('div', { class: 'row' },
@@ -1750,6 +1852,8 @@ async function route() {
   onVoicePrefs = null;
   alarm?.stop();
   alarm = null;
+  floating?.win.close(); // it showed the build being left
+  floating = null;
   const [path, query] = location.hash.replace(/^#/, '').split('?');
   const params = new URLSearchParams(query ?? '');
   const parts = (path || '/').split('/').filter(Boolean);

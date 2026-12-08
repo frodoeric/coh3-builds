@@ -445,5 +445,11 @@
   "{team} then picks the other one.": "{team} затем выбирает оставшееся.",
   "{team} wins the series {score}.": "{team} выигрывает серию {score}.",
   "↶ Undo": "↶ Отменить",
-  "Tournament": "Турнир"
+  "Tournament": "Турнир",
+  "Floating window": "Плавающее окно",
+  "⧉ Floating window": "⧉ Плавающее окно",
+  "⧉ Close floating window": "⧉ Закрыть плавающее окно",
+  "A small window that stays on top of the game with the clock and the next step": "Маленькое окно поверх игры с часами и следующим шагом",
+  "To see it over the game, play in borderless or windowed fullscreen (not exclusive fullscreen).": "Чтобы видеть его поверх игры, играйте в полноэкранном режиме без рамки или в окне (не в эксклюзивном полноэкранном).",
+  "Then {time}: {step}": "Затем {time}: {step}"
 }
