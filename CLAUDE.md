@@ -250,6 +250,18 @@ de cada script na página para o navegador nunca usar uma cópia velha.
   cartão mostra "⚠ 2 steps without an identified unit" e contorna o ícone; a página do build mostra o mesmo aviso acima
   dos passos e marca as linhas (⚠). Acontece com builds salvos antes de um patch renomear uma unidade. O editor continua
   marcando os passos inválidos como antes.
+- **Escolhas com botões na página do build** (pedido do dono, 09/12/2026: o texto longo "Choose: if X → A; if Y → B"
+  confundia). A linha da escolha mostra "Choose:" e um botão por opção (ícone, condição em cinza, o que fazer), mais
+  "Skip" quando não há "otherwise". O jogador escolhe antes do Start ou durante; tocando, a escolha sem resposta pega o
+  **default** 5 s depois do aviso (`PICK_SECONDS`, contagem "default in N s" na linha). A escolha aparece embaixo como
+  sub-passo (↳, ícone e nome, "(default)" se foi automática) e vale como passo normal: o `BuildAlarm` recebe
+  `resolve(step)` e, se a escolha veio antes do aviso, fala só a opção escolhida; "Skip" não fala nem bipa, e o
+  `nextIndex` pula. **Default** (`defaultPick`): a resposta dada à mesma pergunta antes na partida (mesmas condições:
+  desbloquear Bishop às 6:15 → Bishop às 7:45; vale também entre rodadas do loop), senão a opção marcada `default: true`
+  (★ no editor, no máximo uma por escolha, `BuildOption.Default`, fora do JSON quando false para não mudar os passos
+  guardados), senão o "otherwise", senão nada para uma condição sozinha ("if they dig in → Bishop"), senão a primeira.
+  Respostas por `src:round`; trocar o adversário apaga todas; um default automático volta a ser pergunta quando o relógio
+  volta para antes do aviso. Heavy Armor 2v2: o Stuart é o default (decisão do dono).
 - **Filtros da lista** (pedido do dono: o modo é o mais importante). Barra em duas linhas: em cima o **Mode** (chips
   maiores), a **busca** e, logado, **All builds / My builds / Saved** (de `/api/account/builds`, lido uma vez); embaixo
   facção, battlegroup, adversário, **Patch** (os patches dos builds carregados, o mais novo primeiro, "(current)" no atual)

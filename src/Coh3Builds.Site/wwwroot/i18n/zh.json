@@ -447,5 +447,12 @@
   "A small window that stays on top of the game with the clock and the next step": "一个显示计时和下一步、始终位于游戏上方的小窗口",
   "Then {time}: {step}": "然后 {time}：{step}",
   "A small window that stays on top of the game with the match clock, the next step and a countdown. It flashes each time the voice calls a step. To see it over the game, play in borderless or windowed fullscreen (not exclusive fullscreen).": "一个始终显示在游戏上方的小窗口，显示比赛时钟、下一步和倒计时。每当语音播报一个步骤时它会闪烁。要让它显示在游戏上方，请使用无边框或窗口化全屏（不要用独占全屏）。",
-  "Open it when I press Start": "按下 Start 时打开"
+  "Open it when I press Start": "按下 Start 时打开",
+  "Skip": "跳过",
+  "Skipped": "已跳过",
+  "default": "默认",
+  "(default)": "(默认)",
+  "default in {n} s": "{n} 秒后默认",
+  "Taken if you pick nothing within {n} s of the warning": "警告后 {n} 秒内未选择时采用",
+  "Default option: taken when the player picks nothing in time": "默认选项：玩家未及时选择时采用"
 }

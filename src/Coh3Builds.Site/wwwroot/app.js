@@ -366,10 +366,13 @@ function thingLabel(thing) {
   return (thing.quantity ?? 1) > 1 ? `${thing.quantity}× ${thing.name}` : thing.name;
 }
 
+/** "vs DAK, if you see tanks": when a choice's option applies. */
+const conditionText = option =>
+  `${option.vsFaction ? `${t('vs {faction}', { faction: FACTION_LABEL[option.vsFaction] ?? option.vsFaction })}, ` : ''}${signalText(option.if)}`;
+
 function stepLabel(step) {
   if (step.kind !== 'choice') return thingLabel(step);
-  return t('Choose:') + ' ' + step.options.map(o =>
-    `${o.vsFaction ? `${t('vs {faction}', { faction: FACTION_LABEL[o.vsFaction] ?? o.vsFaction })}, ` : ''}${signalText(o.if)} → ${thingLabel(o)}`).join('; ');
+  return t('Choose:') + ' ' + step.options.map(o => `${conditionText(o)} → ${thingLabel(o)}`).join('; ');
 }
 
 const tag = (text, cls = '', title = null) => h('span', { class: 'tag' + (cls ? ' ' + cls : ''), title }, text);
@@ -644,6 +647,103 @@ async function buildPage(id) {
   const unknown = unknownSteps(build);
   const keyOf = step => `${step.src}:${step.part}`;
 
+  // ---- Choices: buttons instead of one long sentence ----
+  // The player picks an option with a button (before Start too). With the alarm playing, a choice nobody picked takes its
+  // default PICK_SECONDS after its warning. The pick shows under the question as a step of its own, and the alarm says
+  // only the picked option when the pick came before the warning. Picks are per round of the loop:
+  // `${src}:${round}` → { option: index in the step's options (after the opponent settled them), -1 = skipped; auto }.
+  const PICK_SECONDS = 5;
+  const picks = new Map();
+  const pickKey = step => `${step.src}:${step.round}`;
+  const sameOption = (a, b) => (a.vsFaction ?? '') === (b.vsFaction ?? '') && a.if === b.if;
+  const questionOf = step => step.options.map(o => `${o.vsFaction ?? ''}/${o.if}`).sort().join('|');
+  // With an "otherwise" there is always something to do; without one the player may see none of the conditions.
+  const canSkip = step => !step.options.some(o => o.if === 'otherwise');
+
+  /**
+   * The option a choice takes when the player picks none: the answer given to the same question earlier in the match
+   * (unlock Bishops at 6:15 → build the Bishop at 7:45), else the option the build marks as default, else "otherwise",
+   * else nothing for a lone condition ("if they dig in, a Bishop"), else the first option.
+   */
+  function defaultPick(step) {
+    const question = questionOf(step);
+    const earlier = alarm.steps.filter(s => s.kind === 'choice' && s.at < step.at && picks.has(pickKey(s)) && questionOf(s) === question).at(-1);
+    if (earlier) {
+      const before = picks.get(pickKey(earlier)).option;
+      if (before < 0) return -1;
+      const same = step.options.findIndex(o => sameOption(o, earlier.options[before]));
+      if (same >= 0) return same;
+    }
+    const marked = step.options.findIndex(o => o.default);
+    if (marked >= 0) return marked;
+    const otherwise = step.options.findIndex(o => o.if === 'otherwise');
+    if (otherwise >= 0) return otherwise;
+    return step.options.length === 1 ? -1 : 0;
+  }
+
+  /** What a step stands for now: a choice's picked option as a plain step, null when skipped, else the step itself. */
+  function resolveStep(step) {
+    if (step.kind !== 'choice') return step;
+    const pick = picks.get(pickKey(step));
+    if (!pick) return step;
+    if (pick.option < 0) return null;
+    const o = step.options[pick.option];
+    return { at: step.at, src: step.src, round: step.round, part: step.part, kind: o.kind, name: o.name, quantity: o.quantity ?? 1,
+      squad: o.squad ?? null, namePt: o.namePt ?? null, picked: true };
+  }
+
+  /** The label of a step while playing: the picked option, or a short "Choose: A / B" while the choice is open. */
+  function liveLabel(step) {
+    const shown = resolveStep(step);
+    if (!shown) return t('Skipped');
+    return shown.kind === 'choice' ? `${t('Choose:')} ${shown.options.map(thingLabel).join(' / ')}` : stepLabel(shown);
+  }
+
+  function choose(step, option) {
+    picks.set(pickKey(step), { option, auto: false });
+    update();
+  }
+
+  // Every tick while playing: a choice open for PICK_SECONDS after its warning takes its default; a default taken by
+  // itself is dropped again when the clock goes back before the warning (Stop/Start, a click on an earlier step).
+  function settleChoices(elapsed) {
+    for (const step of alarm.steps) {
+      if (step.kind !== 'choice') continue;
+      const key = pickKey(step), pick = picks.get(key), asked = step.at - alarm.leadSeconds;
+      if (pick?.auto && elapsed < asked) picks.delete(key);
+      else if (!pick && elapsed >= asked + PICK_SECONDS) picks.set(key, { option: defaultPick(step), auto: true });
+    }
+  }
+
+  /** A choice's row: the question, one button per option (and Skip), the countdown to the default, and the pick as a sub-step. */
+  function renderChoice(row, step, elapsed) {
+    const pick = picks.get(pickKey(step));
+    const asked = step.at - alarm.leadSeconds;
+    const waiting = alarm.running && !pick && elapsed >= asked;
+    const left = waiting ? Math.max(0, Math.ceil(asked + PICK_SECONDS - elapsed)) : 0;
+    const fallback = pick ? null : defaultPick(step);
+    const state = JSON.stringify([pickKey(step), pick?.option ?? null, pick?.auto ?? null, waiting, left, fallback]);
+    if (state === row.shown) return;
+    row.shown = state;
+    const button = (index, cls, ...content) => h('button', {
+      type: 'button', class: `choice-opt${cls}${pick?.option === index ? ' picked' : ''}${fallback === index ? ' fallback' : ''}`,
+      'aria-pressed': String(pick?.option === index),
+      onclick: e => { e.stopPropagation(); choose(step, index); },
+      onkeydown: e => e.stopPropagation(), // Enter/Space pick the option; on the row they move the timer
+    }, ...content, fallback === index ? h('span', { class: 'choice-default', title: t('Taken if you pick nothing within {n} s of the warning', { n: PICK_SECONDS }) }, t('default')) : null);
+    const options = step.options.map((o, i) => button(i, '', iconFor(o, build.faction, true),
+      h('span', { class: 'choice-text' }, h('span', { class: 'choice-if' }, conditionText(o)), h('span', { class: 'choice-do' }, thingLabel(o)))));
+    if (canSkip(step)) options.push(button(-1, ' skip', h('span', { class: 'choice-text' }, h('span', { class: 'choice-do' }, t('Skip')))));
+    const chosen = pick ? resolveStep(step) : null;
+    row.body.replaceChildren(...[
+      h('div', { class: 'choice-q' }, h('span', {}, t('Choose:')),
+        waiting ? h('span', { class: 'choice-timer', 'aria-live': 'polite' }, t('default in {n} s', { n: left })) : null),
+      h('div', { class: 'choice-options' }, options),
+      pick ? h('div', { class: 'sub-step' + (chosen ? '' : ' skipped') }, h('span', { class: 'sub-mark' }, '↳'),
+        chosen ? [iconFor(chosen, build.faction), h('span', {}, thingLabel(chosen))] : h('span', { class: 'muted' }, t('Skipped')),
+        pick.auto ? h('span', { class: 'muted small' }, t('(default)')) : null) : null].filter(Boolean));
+  }
+
   function alarmSteps() {
     return onePerUnit(expandLoop(resolveChoices(build.steps, settings.opponent || null), build.loop),
       name => unitOf(build.faction, name)?.buildSeconds ?? null);
@@ -653,19 +753,22 @@ async function buildPage(id) {
     alarm?.stop();
     const steps = alarmSteps();
     alarm = new BuildAlarm({ steps, signals: catalog.signals, language: settings.language, voiceName: settings.voiceName, volume: settings.volume,
-      leadSeconds: settings.lead, onChange: update, onSay: (_, text) => floating?.said(text) });
+      leadSeconds: settings.lead, onChange: update, onSay: (_, text) => floating?.said(text), resolve: resolveStep });
     followed = null;
     // One row per unit of the first time through; the loop's later rounds light up the same rows.
-    rows = steps.filter(step => step.round === 0).map(step => ({
-      step,
-      // While the alarm plays, a click (or Enter) on a step moves the timer to it: the player says where the match is.
-      el: h('li', { class: 'step' + (inLoop(step) ? ' in-loop' : '') + (unknown.has(step.src) ? ' unknown' : ''),
-          onclick: () => jumpTo(step),
-          onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); jumpTo(step); } } },
-        h('span', { class: 'time' }, clock(step.at)), iconFor(step, build.faction), h('span', {}, stepLabel(step)),
-        unknown.has(step.src) ? h('span', { class: 'unknown-mark', title: t('Not in the current game data for this faction or battlegroup') }, '⚠') : null,
-        inLoop(step) ? h('span', { class: 'loop-mark', title: t('Repeats in the loop') }, '↻') : null),
-    }));
+    rows = steps.filter(step => step.round === 0).map(step => {
+      const body = step.kind === 'choice' ? h('div', { class: 'choice-body' }) : h('span', {}, stepLabel(step));
+      return {
+        step, body, shown: '',
+        // While the alarm plays, a click (or Enter) on a step moves the timer to it: the player says where the match is.
+        el: h('li', { class: 'step' + (step.kind === 'choice' ? ' choice-step' : '') + (inLoop(step) ? ' in-loop' : '') + (unknown.has(step.src) ? ' unknown' : ''),
+            onclick: () => jumpTo(step),
+            onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); jumpTo(step); } } },
+          h('span', { class: 'time' }, clock(step.at)), iconFor(step, build.faction), body,
+          unknown.has(step.src) ? h('span', { class: 'unknown-mark', title: t('Not in the current game data for this faction or battlegroup') }, '⚠') : null,
+          inLoop(step) ? h('span', { class: 'loop-mark', title: t('Repeats in the loop') }, '↻') : null),
+      };
+    });
     stepsEl.replaceChildren(...rows.map(r => r.el));
     update();
   }
@@ -689,14 +792,17 @@ async function buildPage(id) {
 
   function update() {
     const elapsed = alarm.elapsed();
+    if (alarm.running) settleChoices(elapsed);
     clockEl.textContent = clock(elapsed);
     startBtn.textContent = alarm.running ? t('Stop') : t('Start');
     const next = alarm.running ? alarm.nextIndex() : -1;
     const nextStep = next >= 0 ? alarm.steps[next] : null;
     const round = roundNow();
     stepsEl.classList.toggle('live', alarm.running);
-    rows.forEach(({ step, el }) => {
+    rows.forEach(row => {
+      const { step, el } = row;
       const current = instanceOf(step, round);
+      if (step.kind === 'choice') renderChoice(row, current, elapsed);
       el.classList.toggle('done', alarm.running && current.at <= elapsed);
       el.classList.toggle('next', !!nextStep && current === nextStep);
       // Clickable only while the alarm plays.
@@ -707,7 +813,7 @@ async function buildPage(id) {
     });
     followNext();
     if (nextStep) {
-      nextEl.textContent = `${t('Next at {time}', { time: clock(nextStep.at) })}${nextStep.round > 0 ? ` (${t('loop, round {n}', { n: nextStep.round + 1 })})` : ''}: ${stepLabel(nextStep)}`;
+      nextEl.textContent = `${t('Next at {time}', { time: clock(nextStep.at) })}${nextStep.round > 0 ? ` (${t('loop, round {n}', { n: nextStep.round + 1 })})` : ''}: ${liveLabel(nextStep)}`;
     } else if (alarm.running) nextEl.textContent = t('Last step done.');
     floating?.update();
     const stats = alarm.delayStats();
@@ -750,22 +856,24 @@ async function buildPage(id) {
         // Stopped, it shows how the build begins.
         const index = alarm.running ? alarm.nextIndex() : 0;
         const step = alarm.steps[index] ?? null;
-        if (step !== shownStep) {
-          shownStep = step;
-          const icon = step ? iconFor(step, build.faction, true) : null;
+        // A pick changes what the next step is: the shown one is compared with what it resolves to.
+        const shown = step ? resolveStep(step) ?? step : null;
+        if (shown?.kind !== shownStep?.kind || shown?.name !== shownStep?.name || step?.at !== shownStep?.at) {
+          shownStep = shown;
+          const icon = shown ? iconFor(shown, build.faction, true) : null;
           // Its address made absolute: the floating window is a blank page of its own.
           const img = icon?.querySelector('img');
           if (img) img.src = img.src;
           iconBox.replaceChildren(...(icon ? [icon] : []));
-          nameEl.textContent = step ? stepLabel(step) : alarm.running ? t('Last step done.') : '';
+          nameEl.textContent = step ? liveLabel(step) : alarm.running ? t('Last step done.') : '';
           nameEl.title = nameEl.textContent;
         }
         const left = step ? step.at - elapsed : 0;
         countEl.textContent = !step ? '' : alarm.running ? clock(Math.ceil(left)) : clock(step.at);
         countEl.classList.toggle('soon', !!step && alarm.running && left <= alarm.leadSeconds);
-        const after = step && alarm.running ? alarm.steps[index + 1] : null;
+        const after = step && alarm.running ? alarm.steps[alarm.nextIndex(index)] : null;
         thenEl.textContent = !alarm.running ? t('Press Start when the match begins.')
-          : after ? t('Then {time}: {step}', { time: clock(after.at), step: stepLabel(after) }) : '';
+          : after ? t('Then {time}: {step}', { time: clock(after.at), step: liveLabel(after) }) : '';
       },
       said(text) {
         saidEl.textContent = text;
@@ -832,7 +940,7 @@ async function buildPage(id) {
     h('div', { class: 'row', style: null }, startBtn, h('span', { class: 'spacer' }), shiftBtn(-5), shiftBtn(5)),
     floatBtn ? h('div', { class: 'float-row' }, floatBtn) : null,
     h('label', { class: 'field' }, t('Opponent (settles faction-only choices)'),
-      factionSelect(settings.opponent, v => { settings.opponent = v; setupAlarm(); }, { allowAny: true, anyLabel: t('Unknown') })),
+      factionSelect(settings.opponent, v => { settings.opponent = v; picks.clear(); setupAlarm(); }, { allowAny: true, anyLabel: t('Unknown') })),
     h('div', { class: 'row' },
       h('label', { class: 'field' }, t('Voice language'), languageSelect),
       h('label', { class: 'field' }, t('Warn ahead'), h('select', { onchange: e => { settings.lead = Number(e.target.value); savePrefs({ lead: settings.lead }); setupAlarm(); } },
@@ -1050,6 +1158,14 @@ async function editorPage({ id, from }) {
           ? h('input', { class: 'qty', type: 'number', min: 1, max: 10, value: option.quantity ?? 1, 'aria-label': t('Quantity'),
               onchange: e => { option.quantity = Math.max(1, Math.min(10, Number(e.target.value) || 1)); renderSteps(); } })
           : h('span'),
+      // ★ = the default: what the build page takes when the player picks nothing in time (one per choice at most).
+      h('button', { class: 'x star' + (option.default ? ' on' : ''), 'aria-pressed': String(!!option.default),
+        title: t('Default option: taken when the player picks nothing in time'), onclick: () => {
+          const on = !option.default;
+          step.options.forEach(o => { delete o.default; });
+          if (on) option.default = true;
+          renderSteps();
+        } }, option.default ? '★' : '☆'),
       step.options.length > 1 ? h('button', { class: 'x', title: t('Remove option'), onclick: remove }, '×') : h('span'));
   }
 
