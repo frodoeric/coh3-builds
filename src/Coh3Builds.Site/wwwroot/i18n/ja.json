@@ -447,5 +447,12 @@
   "A small window that stays on top of the game with the clock and the next step": "時計と次のステップを表示し、ゲームの上に常に表示される小さなウィンドウ",
   "Then {time}: {step}": "次 {time}：{step}",
   "A small window that stays on top of the game with the match clock, the next step and a countdown. It flashes each time the voice calls a step. To see it over the game, play in borderless or windowed fullscreen (not exclusive fullscreen).": "ゲームの上に常に表示される小さなウィンドウです。試合の時計、次のステップ、カウントダウンを表示し、音声がステップを読み上げるたびに点滅します。ゲームの上に表示するには、ボーダーレスまたはウィンドウモードのフルスクリーンでプレイしてください（排他的フルスクリーンでは表示されません）。",
-  "Open it when I press Start": "Start を押したときに開く"
+  "Open it when I press Start": "Start を押したときに開く",
+  "Skip": "スキップ",
+  "Skipped": "スキップしました",
+  "default": "既定",
+  "(default)": "(既定)",
+  "default in {n} s": "{n} 秒で既定",
+  "Taken if you pick nothing within {n} s of the warning": "警告から {n} 秒以内に何も選ばないとこれになります",
+  "Default option: taken when the player picks nothing in time": "既定の選択肢: プレイヤーが時間内に選ばなかったときに使われます"
 }

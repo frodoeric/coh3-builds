@@ -447,5 +447,12 @@
   "A small window that stays on top of the game with the clock and the next step": "Маленькое окно поверх игры с часами и следующим шагом",
   "Then {time}: {step}": "Затем {time}: {step}",
   "A small window that stays on top of the game with the match clock, the next step and a countdown. It flashes each time the voice calls a step. To see it over the game, play in borderless or windowed fullscreen (not exclusive fullscreen).": "Небольшое окно поверх игры: часы матча, следующий шаг и обратный отсчёт. Оно мигает каждый раз, когда голос объявляет шаг. Чтобы видеть его поверх игры, играйте в полноэкранном режиме без рамки или в окне (не в эксклюзивном полноэкранном режиме).",
-  "Open it when I press Start": "Открывать при нажатии Start"
+  "Open it when I press Start": "Открывать при нажатии Start",
+  "Skip": "Пропустить",
+  "Skipped": "Пропущено",
+  "default": "по умолчанию",
+  "(default)": "(по умолчанию)",
+  "default in {n} s": "по умолчанию через {n} с",
+  "Taken if you pick nothing within {n} s of the warning": "Выбирается, если за {n} с после предупреждения ничего не выбрать",
+  "Default option: taken when the player picks nothing in time": "Вариант по умолчанию: выбирается, если игрок не выбрал вовремя"
 }

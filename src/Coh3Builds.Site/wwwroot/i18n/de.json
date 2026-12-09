@@ -447,5 +447,12 @@
   "A small window that stays on top of the game with the clock and the next step": "Ein kleines Fenster, das mit Uhr und nächstem Schritt über dem Spiel bleibt",
   "Then {time}: {step}": "Danach {time}: {step}",
   "A small window that stays on top of the game with the match clock, the next step and a countdown. It flashes each time the voice calls a step. To see it over the game, play in borderless or windowed fullscreen (not exclusive fullscreen).": "Ein kleines Fenster, das über dem Spiel bleibt, mit der Spieluhr, dem nächsten Schritt und einem Countdown. Es blinkt jedes Mal, wenn die Stimme einen Schritt ansagt. Damit es über dem Spiel erscheint, spiele im randlosen Vollbild oder im Fenstermodus (nicht im exklusiven Vollbild).",
-  "Open it when I press Start": "Beim Drücken von Start öffnen"
+  "Open it when I press Start": "Beim Drücken von Start öffnen",
+  "Skip": "Überspringen",
+  "Skipped": "Übersprungen",
+  "default": "Standard",
+  "(default)": "(Standard)",
+  "default in {n} s": "Standard in {n} s",
+  "Taken if you pick nothing within {n} s of the warning": "Wird genommen, wenn du {n} s nach der Warnung nichts wählst",
+  "Default option: taken when the player picks nothing in time": "Standardoption: wird genommen, wenn der Spieler nicht rechtzeitig wählt"
 }

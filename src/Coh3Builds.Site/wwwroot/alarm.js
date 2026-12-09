@@ -255,10 +255,15 @@ export function clock(seconds) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-/** Plays a build. onChange() is called on every tick and state change; onSay(steps, text) when a warning is said. */
+/**
+ * Plays a build. onChange() is called on every tick and state change; onSay(steps, text) when a warning is said.
+ * resolve(step) → what to say for a step: the option the player picked for a choice, the step itself, or null for a
+ * choice the player skipped (nothing said, no beep).
+ */
 export class BuildAlarm {
-  constructor({ steps, signals, language, voiceName = '', volume = 1, leadSeconds, onChange, onSay }) {
+  constructor({ steps, signals, language, voiceName = '', volume = 1, leadSeconds, onChange, onSay, resolve = step => step }) {
     this.steps = steps;
+    this.resolve = resolve;
     this.signals = signals;
     this.language = language; // a voice language: 'en-US', 'pt-BR', 'de-DE'...
     this.voiceName = voiceName; // '' = the best voice for the language (voicesFor)
@@ -333,17 +338,18 @@ export class BuildAlarm {
     let beep = false;
     this.steps.forEach((step, i) => {
       const warnAt = step.at - this.leadSeconds;
+      const said = this.resolve(step);
       if (!this.warned[i] && elapsed >= warnAt) {
         this.warned[i] = true;
-        if (elapsed <= step.at + LATE_TOLERANCE_SECONDS) {
-          warnings.push(step);
+        if (said && elapsed <= step.at + LATE_TOLERANCE_SECONDS) {
+          warnings.push(said);
           // Only warnings due after the start count: the first ones are "late" by design.
           if (warnAt > this.countFrom) this.delays.push((elapsed - warnAt) * 1000);
         }
       }
       if (!this.done[i] && elapsed >= step.at) {
         this.done[i] = true;
-        beep ||= elapsed <= step.at + LATE_TOLERANCE_SECONDS;
+        beep ||= !!said && elapsed <= step.at + LATE_TOLERANCE_SECONDS;
       }
     });
     if (warnings.length > 0) {
@@ -394,10 +400,10 @@ export class BuildAlarm {
     }
   }
 
-  /** Index of the next step not yet due, or -1. */
-  nextIndex() {
+  /** Index of the next step not yet due (after index `after`, when given), or -1. Skipped choices don't count. */
+  nextIndex(after = -1) {
     const elapsed = this.elapsed();
-    return this.steps.findIndex(s => s.at > elapsed);
+    return this.steps.findIndex((s, i) => i > after && s.at > elapsed && this.resolve(s) !== null);
   }
 
   delayStats() {

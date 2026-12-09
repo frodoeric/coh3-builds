@@ -21,7 +21,7 @@ public static class BaseBuilds
             step["options"] is JsonArray options
                 ? options.OfType<JsonObject>().Select(o => new BuildOption(
                     (string?)o["if"] ?? "otherwise", (string?)o["vsFaction"], Kind(o), (string?)o["unitName"] ?? "",
-                    (int?)o["quantity"] ?? 1, (string?)o["squad"], (string?)o["unitNamePt"])).ToList()
+                    (int?)o["quantity"] ?? 1, (string?)o["squad"], (string?)o["unitNamePt"], (bool?)o["default"] ?? false)).ToList()
                 : null,
             (string?)step["unitNamePt"])).ToList();
         return new BuildInput(

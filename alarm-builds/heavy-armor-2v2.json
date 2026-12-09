@@ -19,14 +19,14 @@
       "at": "6:15", "unitName": "Choice", "kind": "choice",
       "options": [
         { "if": "entrenched", "unitName": "Unlock Bishop Self-propelled Artillery", "kind": "upgrade", "quantity": 1 },
-        { "if": "infantry", "unitName": "Unlock M3 Stuart Light Tanks", "kind": "upgrade", "quantity": 1 }
+        { "if": "infantry", "unitName": "Unlock M3 Stuart Light Tanks", "kind": "upgrade", "quantity": 1, "default": true }
       ]
     },
     {
       "at": "7:45", "unitName": "Choice", "kind": "choice",
       "options": [
         { "if": "entrenched", "unitName": "Bishop Self-propelled Artillery", "quantity": 1 },
-        { "if": "infantry", "unitName": "M3 Stuart Light Tank", "quantity": 1 }
+        { "if": "infantry", "unitName": "M3 Stuart Light Tank", "quantity": 1, "default": true }
       ]
     },
     { "at": "8:50", "unitName": "Command points: pick Heavy Armor. Take Rigorous Vehicle Training and Light Vehicle Withdraw and Refit.", "unitNamePt": "Pontos de comando: escolha Heavy Armor. Pegue Rigorous Vehicle Training e Light Vehicle Withdraw and Refit.", "kind": "note" },
