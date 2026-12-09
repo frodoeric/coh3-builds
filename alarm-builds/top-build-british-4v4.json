@@ -1,0 +1,39 @@
+{
+  "title": "Company Command",
+  "mode": "4v4",
+  "patch": "3.0.5",
+  "source": "Public 3v3/4v4 wins on cohdb (1200+ ELO)",
+  "myFaction": "British",
+  "battlegroup": "Indian Artillery Battlegroup",
+  "notes": "Company Command is the British build with the best 4v4 record on cohdb for 3.0.5 (57% of 12,856 games, all ratings). Times are the medians of 26 public team-game wins with this build (3.0.5, 1200-1650 average ELO, almost all 4v4). Indian Artillery was the winners' most common battlegroup (11 of 26), used for the airburst barrage on infantry. After the Company Command Post the winners went Crusaders more often than Grants. From 21:00 a suggested loop (not from the replays) repeats every 3:00.",
+  "steps": [
+    { "at": "0:06", "unitName": "Vickers Machine Gun Team", "quantity": 1 },
+    { "at": "0:09", "unitName": "Section Command Post", "kind": "building" },
+    { "at": "0:38", "unitName": "Dingo Light Scout Car", "quantity": 1 },
+    { "at": "0:50", "unitName": "Pick Indian Artillery Battlegroup.", "unitNamePt": "Escolha o Indian Artillery Battlegroup.", "kind": "note" },
+    { "at": "1:46", "unitName": "Infantry Section", "quantity": 1 },
+    { "at": "2:54", "unitName": "Infantry Section", "quantity": 1 },
+    { "at": "4:29", "unitName": "Field Infirmary", "kind": "building" },
+    { "at": "4:39", "unitName": "Platoon Command Post", "kind": "building" },
+    { "at": "4:54", "unitName": "Grenade Package", "kind": "upgrade" },
+    { "at": "7:30", "unitName": "6-pounder Anti-tank Gun Team", "quantity": 1 },
+    { "at": "10:16", "unitName": "Company Command Post", "kind": "building" },
+    { "at": "11:58", "unitName": "Royal Engineer Section", "quantity": 1 },
+    { "at": "12:19", "unitName": "Foot Guards Section", "quantity": 1 },
+    { "at": "12:24", "unitName": "Command points: off-map airburst barrage on their infantry. Use it again every four minutes or so.", "unitNamePt": "Pontos de comando: barragem aérea fora do mapa na infantaria deles. Use de novo a cada uns quatro minutos.", "kind": "note" },
+    { "at": "13:49", "unitName": "Infantry Training", "kind": "upgrade" },
+    { "at": "14:28", "unitName": "Crusader II Medium Tank", "quantity": 1 },
+    { "at": "17:31", "unitName": "Foot Guards Section", "quantity": 1 },
+    { "at": "18:30", "unitName": "Crusader II Medium Tank", "quantity": 1 },
+    { "at": "20:12", "unitName": "Armored Vehicle Training", "kind": "upgrade" },
+    {
+      "at": "21:00", "unitName": "Choice", "kind": "choice",
+      "options": [
+        { "if": "armor", "unitName": "6-pounder Anti-tank Gun Team", "quantity": 1 },
+        { "if": "otherwise", "unitName": "Crusader II Medium Tank", "quantity": 1 }
+      ]
+    },
+    { "at": "21:45", "unitName": "Reinforce, repair the tanks and spend munitions before the next push.", "unitNamePt": "Reforce, conserte os tanques e gaste munição antes do próximo avanço.", "kind": "note" }
+  ],
+  "loop": { "from": "21:00", "every": "3:00" }
+}

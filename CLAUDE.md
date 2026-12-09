@@ -211,6 +211,13 @@ de cada script na página para o navegador nunca usar uma cópia velha.
   `top-build-*-1v1.json` não têm `battlegroup` (aparecem com qualquer filtro). **Não existe fonte pública de builds**
   (coh3stats/cohstats não têm dataset de build order; o cohdb mostra o build de cada replay, sem API nem licença):
   builds novos são escritos à mão.
+  **Builds de time** (`top-build-<facção>-3v3.json` / `-4v4.json`, pedido do usuário em 09/12/2026: "crie builds para
+  3x3 e 4x4"): uma estratégia por facção e modo, a de melhor recorde naquele modo nas páginas de build order do cohdb
+  (patch 3.0.5); tempos = medianas das vitórias públicas com aquele build em partidas 3v3/4v4 de ELO médio 1200+ (a
+  página `/replays/<id>/builds` do cohdb tem cada passo com o tempo). Poucas 3v3 na amostra: os tempos dos builds 3v3 vêm
+  quase todos de 4v4 (abertura igual), e cada `notes` diz quantos jogos. Os 4v4 têm o battlegroup mais comum entre os
+  vencedores; os 3v3 não têm. No cohdb, páginas com `?` (filtro de modo, variantes) caem numa checagem anti-robô; as
+  páginas sem query respondem.
 - **Tags em vez de títulos lotados**: o título diz só a estratégia ("Barracks Motor Pool", "Heavy Armor"); modo, facção,
   battlegroup ("any battlegroup" sem ele) e adversário ("vs any" sem ele) aparecem como chips (`buildTags` no `app.js`).
   Campo opcional `mode` ("1v1", "2v2", "3v3", "4v4"; null = qualquer modo, `BuildValidator.Modes`), em `BuildInput`/`Build`,
