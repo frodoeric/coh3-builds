@@ -326,6 +326,19 @@ export class BuildAlarm {
     this.tick();
   }
 
+  /**
+   * New steps (the loop turned on or off) without stopping the clock: the steps already due count as done and the
+   * ones already warned are not said again.
+   */
+  setSteps(steps) {
+    this.steps = steps;
+    if (!this.running) return;
+    const elapsed = this.elapsed();
+    this.warned = steps.map(step => elapsed >= step.at - this.leadSeconds);
+    this.done = steps.map(step => elapsed >= step.at);
+    this.onChange?.();
+  }
+
   tick() {
     if (!this.running) return;
     const elapsed = this.elapsed();

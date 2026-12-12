@@ -203,6 +203,9 @@ body.pip.said .pip-then { display: none; }
 .step.in-loop, .edit-step.in-loop { border-left: 4px solid var(--muted); }
 .loop-mark { margin-left: auto; color: var(--muted); font-weight: 700; }
 .loop-note { color: var(--muted); font-size: 13px; margin-top: 8px; }
+/* "Repeat the loop" unticked (app.js, settings.loop): the marks stay, faded, to show which steps would repeat. */
+.steps.loop-off .step.in-loop { border-left-style: dashed; }
+.steps.loop-off .loop-mark { opacity: 0.4; }
 .loop-box { margin: 12px 0; padding: 10px 12px; background: var(--surface); border: 1px dashed var(--line); border-radius: var(--radius); display: flex; flex-direction: column; gap: 8px; }
 .loop-box label.check { display: flex; align-items: center; gap: 6px; font-weight: 600; }
 .player label.check { display: flex; align-items: center; gap: 6px; font-size: 14px; }

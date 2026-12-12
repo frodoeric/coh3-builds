@@ -191,7 +191,11 @@ de cada script na página para o navegador nunca usar uma cópia velha.
   tocam uma vez e depois de novo a cada `every`, até 60:00 ou Stop. `BuildValidator.CheckLoop`: `every` de 0:30 a
   15:00, pelo menos um passo depois de `from`, e os passos repetidos cabem numa rodada. No navegador, `expandLoop`
   copia os passos antes do `onePerUnit`. SQLite: coluna `loop` (JSON; banco antigo ganha a coluna com `ALTER TABLE`).
-  Nos `alarm-builds/*.json`: `"loop": {"from": "20:00", "every": "3:00"}`.
+  Nos `alarm-builds/*.json`: `"loop": {"from": "20:00", "every": "3:00"}`. **Liga/desliga** (pedido do dono, 12/12/2026):
+  num build com loop, o painel do alarme tem "↻ Repeat the loop", **marcado por padrão** e lembrado no navegador
+  (`prefs.loop`, como `follow`/`float`). Desmarcado, o `expandLoop` recebe `null` (os passos ↻ tocam uma vez), as marcas
+  ↻ ficam apagadas e a nota abaixo dos passos diz que o loop está desligado. Com o alarme tocando, trocar não zera o
+  relógio: `BuildAlarm.setSteps` põe os passos novos e conta como feitos/avisados os que já passaram.
 - **Likes**: sem login, um like por visitante. O navegador guarda um id aleatório (`coh3-visitor`) e manda em
   `X-Visitor`. Guarda só HMAC-SHA256 do id e do IP (chave `Site:LikeKey`, base64 ≥ 32 bytes, obrigatória no ar e
   guardada no Secret Manager; sem ela, local, é criada uma vez no banco), e cada rede conta no máximo
