@@ -447,5 +447,7 @@
   "A small window that stays on top of the game with the clock and the next step": "Uma janela pequena que fica por cima do jogo com o relógio e o próximo passo",
   "Then {time}: {step}": "Depois {time}: {step}",
   "A small window that stays on top of the game with the match clock, the next step and a countdown. It flashes each time the voice calls a step. To see it over the game, play in borderless or windowed fullscreen (not exclusive fullscreen).": "Uma janela pequena que fica por cima do jogo com o relógio da partida, o próximo passo e uma contagem regressiva. Ela pisca toda vez que a voz fala um passo. Para vê-la por cima do jogo, jogue em tela cheia sem bordas ou em janela (não em tela cheia exclusiva).",
-  "Open it when I press Start": "Abrir quando eu apertar Start"
+  "Open it when I press Start": "Abrir quando eu apertar Start",
+  "↻ Repeat the loop": "↻ Repetir o loop",
+  "Loop off: the steps marked ↻ play once.": "Loop desligado: os passos marcados com ↻ tocam uma vez."
 }
