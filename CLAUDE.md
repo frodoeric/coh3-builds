@@ -38,7 +38,8 @@ alarm-builds/            builds de base (versionados, sem dado de jogador)
 ## Build site (`src/Coh3Builds.Site`)
 
 Página estática sem build (`wwwroot/`: `app.js` lista/build/editor, `alarm.js` o alarme, `ticker.js` o worker, `theme.js` o tema),
-servida pelo ASP.NET com CSP `'self'` (texto do visitante sempre via `textContent`). `AssetVersions` põe a versão
+servida pelo ASP.NET com CSP `'self'` (texto do visitante sempre via `textContent`; a única exceção é `img-src
+https://laddertournament.com.br`, para o logo do torneio no Pick and Ban). `AssetVersions` põe a versão
 de cada script na página para o navegador nunca usar uma cópia velha.
 
 - **Página inicial** (`#/`, `introPage` no `app.js`, pedido do usuário em 04/12/2026): apresentação do alarme (título,
@@ -46,7 +47,7 @@ de cada script na página para o navegador nunca usar uma cópia velha.
   logo grande (`logo-large.webp`, centrado no corpo redondo do cronômetro para ficar concêntrico com o mostrador; só escala, nunca esticado) num mostrador de cronômetro feito em CSS e três passos de "How it works". **A lista
   de builds é `#/builds`** (o link "Builds" do cabeçalho e os "Back to the builds"); o logo do cabeçalho leva a `#/`.
   Um caminho desconhecido continua abrindo a lista.
-- **Draft do torneio** (`#/tournament`, `tournamentPage` no `app.js`, pedido do usuário em 04/12/2026): picks e bans de
+- **Draft do torneio**, no menu **"Pick and Ban System"** desde 13/12/2026 (`#/tournament`, `tournamentPage` no `app.js`, pedido do usuário em 04/12/2026): picks e bans de
   uma partida do Ladder Tournament (laddertournament.com.br, regras 7 e 8). **O código não fica neste repositório
   público**: a página (`Private/tournament.js`, no `.gitignore`) e a API dela (um módulo de servidor, ver "Módulos
   privados" abaixo) moram no repositório privado de deploy, que os copia para `Private/` no publish; o README de lá
