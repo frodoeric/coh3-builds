@@ -206,7 +206,8 @@ public sealed class SiteCatalog(IConfiguration configuration, ILogger<SiteCatalo
                 upgrades
                     .Select(u => new CatalogUpgrade(u.Name, u.Manpower, u.Fuel, u.Munitions, u.ResearchSeconds))
                     .OrderBy(u => u.Name, StringComparer.Ordinal).ToList(),
-                battlegroups
+                // Only what players can pick; the unreleased trees still count for what is nobody's unit.
+                battlegroups.Where(b => b.InMultiplayer)
                     .Select(b => new CatalogBattlegroup(b.Id, b.Name, BattlegroupCatalog.UnitsWith(squads, b, battlegroups).Select(u => u.Name).ToList()))
                     .OrderBy(b => b.Name, StringComparer.Ordinal).ToList(),
                 icons));

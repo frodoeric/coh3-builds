@@ -67,6 +67,20 @@ public class BattlegroupCatalogTests
             squad => squad == "gunboat_ak" ? "Gunboat" : squad == "truck_ak" ? "Truck" : null)
         .Single();
 
+    [Theory]
+    [InlineData("""{ "races": { "afrika_korps": { "navy": { "pbgid": 1.0 } } } }""", true)]
+    [InlineData("""{ "races": { "afrika_korps": { "kriegsmarine": { "pbgid": 1.0 } } } }""", false)] // a tree players cannot pick
+    [InlineData(null, true)]                                                                        // no battlegroup.json: all stay
+    public void Read_MarksWhatPlayersCanPick_FromBattlegroupJson(string? multiplayer, bool pickable)
+    {
+        var navy = BattlegroupCatalog.Read(
+                JsonNode.Parse(Upgrades)!, JsonNode.Parse(Abilities)!, JsonNode.Parse(Squads)!, "AfrikaKorps", Locstrings,
+                _ => null, _ => null, multiplayer: multiplayer is null ? null : JsonNode.Parse(multiplayer))
+            .Single();
+
+        Assert.Equal(pickable, navy.InMultiplayer);
+    }
+
     [Fact]
     public void Read_TakesCostsPrerequisitesAndExclusions_FromTheTree()
     {
