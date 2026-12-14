@@ -122,7 +122,29 @@ public sealed class CohDataBlueprintNameResolver : IBlueprintNameResolver, IUnit
             .ToDictionary(g => g.Key, g => g.First().Cost);
         var (upgrades, abilities, squads, locstrings) = _battlegroupData.Value;
         return BattlegroupCatalog.Read(upgrades, abilities, squads, faction, locstrings, callIns.GetValueOrDefault, squadNames.GetValueOrDefault,
-            callInCosts.GetValueOrDefault);
+            callInCosts.GetValueOrDefault, await MultiplayerBattlegroupsAsync(cancellationToken));
+    }
+
+    private bool _multiplayerLoaded;
+    private JsonNode? _multiplayer;
+
+    // battlegroup.json lists the battlegroups players can pick; upgrade.json also has unreleased trees. Without it
+    // (download failed), every tree stays pickable, as before.
+    private async Task<JsonNode?> MultiplayerBattlegroupsAsync(CancellationToken cancellationToken)
+    {
+        if (_multiplayerLoaded)
+            return _multiplayer;
+        try
+        {
+            await using var stream = File.OpenRead(await _fileCache.EnsureFileAsync(_loadedTag!, "battlegroup.json", cancellationToken));
+            _multiplayer = await JsonNode.ParseAsync(stream, cancellationToken: cancellationToken);
+        }
+        catch (Exception e) when (e is HttpRequestException or IOException or System.Text.Json.JsonException)
+        {
+            Console.Error.WriteLine($"battlegroup.json unavailable ({e.GetType().Name}): every battlegroup tree is listed.");
+        }
+        _multiplayerLoaded = true;
+        return _multiplayer;
     }
 
     private async Task<(JsonNode Upgrades, JsonNode Abilities, JsonNode Squads, Dictionary<string, string> Locstrings)> LoadBattlegroupDataAsync(CancellationToken cancellationToken)
