@@ -55,8 +55,11 @@ de cada script na página para o navegador nunca usar uma cópia velha.
   mapas). Aqui ficam só o gancho: `Site:TournamentUsers` (appsettings, nomes de usuário, sem diferenciar maiúsculas;
   vazio = ninguém; pedido do usuário, 05/12/2026: "deixe visível somente para meu usuário") → `TournamentAccess`, que
   um módulo pode ampliar com `AlsoAllow` (a conta convidada para um draft vê a página) — `IsListed` continua sendo só a
-  lista. O `/api/account/me` diz `tournament: true/false`, o link do menu (`#nav-tournament`) começa `hidden` e o
-  `renderNav` mostra. A página sai só em `GET /api/private/tournament` para conta permitida (404 para os outros,
+  lista. O `/api/account/me` diz `tournament: true/false`. **Sem login** (pedido do usuário, 16/12/2026: "o menu Pick and
+  Ban System precisa estar visivel tambem para quem nao estiver logado, somente para criar etc ai precisa autenticar"):
+  o link do menu (`#nav-tournament`) aparece para o visitante, `#/tournament` mostra uma apresentação com "Log in" e
+  "Sign up", e o link de um draft (`#/tournament/<id>`) vai para o login e volta ao draft (`?next=`). O `renderNav` só
+  esconde o link de uma conta logada que o servidor não permite. A página do draft sai só em `GET /api/private/tournament` para conta permitida (404 para os outros,
   `private, no-store`, endereço sem `.js` para nenhum cache de borda guardar). Para rodar localmente, copie de lá
   `private/tournament.js` para `src/Coh3Builds.Site/Private/` e o `Coh3Builds.Tournament.dll` compilado para
   `src/Coh3Builds.Site/Private/extensions/` (ou para o `Private/extensions` da pasta publicada). Sem eles, a rota dá
