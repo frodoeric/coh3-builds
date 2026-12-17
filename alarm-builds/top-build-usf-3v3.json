@@ -1,0 +1,36 @@
+{
+  "title": "WSC Tank Depot",
+  "mode": "3v3",
+  "patch": "3.0.5",
+  "source": "Public 3v3/4v4 wins on cohdb (1200+ ELO)",
+  "myFaction": "Americans",
+  "notes": "Weapon Support Center into Tank Depot wins 59% of 1,061 3v3 games on cohdb for 3.0.5 (all ratings), behind only Barracks Tank Depot, which is the 4v4 build here. Times are the medians of 13 public team-game wins with this build (3.0.5, 1200-1800 average ELO); few 3v3 games were in the sample, so most times come from 4v4, where the opening is the same. Battlegroup call-ins are left out so it works with any battlegroup (the winners often dropped paratroopers). The winners built Hellcats only after 24:00; here they come in the loop. From 20:00 a suggested loop (not from the replays) repeats every 3:00.",
+  "steps": [
+    { "at": "0:08", "unitName": "Weapon Support Center", "kind": "building" },
+    { "at": "0:16", "unitName": "Engineer Squad", "quantity": 1 },
+    { "at": "0:34", "unitName": "M1919 Machine Gun Team", "quantity": 1 },
+    { "at": "1:00", "unitName": "Pick your battlegroup now. Its call-ins are not in this build: add them when you have the command points.", "unitNamePt": "Escolha seu battlegroup agora. As unidades dele não estão neste build: chame quando tiver os pontos de comando.", "kind": "note" },
+    { "at": "1:20", "unitName": "M1919 Machine Gun Team", "quantity": 1 },
+    { "at": "1:38", "unitName": "Bazooka Squad", "quantity": 1 },
+    { "at": "3:06", "unitName": "Mechanized Support Center", "kind": "upgrade" },
+    { "at": "3:26", "unitName": "Bazooka Squad", "quantity": 1 },
+    { "at": "4:27", "unitName": "M3 Armored Personnel Carrier", "quantity": 1 },
+    { "at": "4:35", "unitName": "Command points: call in your battlegroup's first unit about now.", "unitNamePt": "Pontos de comando: chame a primeira unidade do seu battlegroup por agora.", "kind": "note" },
+    { "at": "5:05", "unitName": "Medical Station", "kind": "building" },
+    { "at": "6:59", "unitName": "Medical Station: research Casualty Recovery.", "unitNamePt": "Posto médico: pesquise Casualty Recovery.", "kind": "note" },
+    { "at": "9:43", "unitName": "Engineer Squad", "quantity": 1 },
+    { "at": "11:34", "unitName": "Tank Depot", "kind": "building" },
+    { "at": "13:46", "unitName": "Improved M9 Bazooka Rockets", "kind": "upgrade" },
+    { "at": "14:32", "unitName": "M4(105) Sherman Bulldozer", "quantity": 1 },
+    { "at": "17:30", "unitName": "M4A1 Sherman Medium Tank", "quantity": 1 },
+    {
+      "at": "20:00", "unitName": "Choice", "kind": "choice",
+      "options": [
+        { "if": "armor", "unitName": "M18 Hellcat Tank Destroyer", "quantity": 1 },
+        { "if": "otherwise", "unitName": "M4A1 Sherman Medium Tank", "quantity": 1 }
+      ]
+    },
+    { "at": "20:45", "unitName": "Reinforce, repair the tanks and spend munitions before the next push.", "unitNamePt": "Reforce, conserte os tanques e gaste munição antes do próximo avanço.", "kind": "note" }
+  ],
+  "loop": { "from": "20:00", "every": "3:00" }
+}

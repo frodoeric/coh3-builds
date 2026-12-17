@@ -1,0 +1,45 @@
+{
+  "title": "Panzergrenadier Kompanie — Panzer",
+  "mode": "4v4",
+  "patch": "3.0.5",
+  "source": "Public 3v3/4v4 wins on cohdb (1200+ ELO)",
+  "myFaction": "Wehrmacht",
+  "battlegroup": "Mechanized Battlegroup",
+  "notes": "Panzergrenadier Kompanie into Panzer Kompanie is the most played Wehrmacht build on cohdb for 3.0.5 and wins 57% of 15,545 games (all modes and ratings). Times are the medians of 90 public 4v4 wins with this build (3.0.5, 1200-1800 average ELO). Mechanized was the winners' most common battlegroup (30 of 90); the Panther comes from it (median 20:25 in the games that had one). The first tank is a choice: Brummbär against infantry, otherwise a Panzer IV. From 22:00 a suggested loop (not from the replays) repeats every 3:00.",
+  "steps": [
+    { "at": "0:06", "unitName": "Kettenkrad Recon Vehicle", "quantity": 1 },
+    { "at": "0:07", "unitName": "Infanterie Kompanie", "kind": "building" },
+    { "at": "0:35", "unitName": "MG 42 Machine Gun Team", "quantity": 1 },
+    { "at": "0:45", "unitName": "Pick Mechanized Battlegroup.", "unitNamePt": "Escolha o Mechanized Battlegroup.", "kind": "note" },
+    { "at": "0:57", "unitName": "Grenadier Squad", "quantity": 1 },
+    { "at": "1:59", "unitName": "Grenadier Squad", "quantity": 1 },
+    { "at": "3:33", "unitName": "Panzergrenadier Kompanie", "kind": "building" },
+    { "at": "4:50", "unitName": "251 Medium Carrier", "quantity": 1 },
+    { "at": "5:06", "unitName": "Panzergrenadier Squad", "quantity": 1 },
+    { "at": "6:39", "unitName": "Pak 40 Anti-tank Gun Team", "quantity": 1 },
+    { "at": "7:15", "unitName": "Panzergrenadier Officer Quarters", "kind": "upgrade" },
+    { "at": "8:56", "unitName": "Medical Bunker", "kind": "building" },
+    { "at": "10:32", "unitName": "Panzer Kompanie", "kind": "building" },
+    { "at": "11:42", "unitName": "Pioneer Squad", "quantity": 1 },
+    {
+      "at": "13:09", "unitName": "Choice", "kind": "choice",
+      "options": [
+        { "if": "infantry", "unitName": "Sturmpanzer IV Brummbär", "quantity": 1 },
+        { "if": "otherwise", "unitName": "Panzer IV Medium Tank", "quantity": 1 }
+      ]
+    },
+    { "at": "16:19", "unitName": "Panzer Officer Quarters", "kind": "upgrade" },
+    { "at": "18:45", "unitName": "Side Skirts", "kind": "upgrade" },
+    { "at": "20:00", "unitName": "Command points: call in the Panther.", "unitNamePt": "Pontos de comando: chame o Panther.", "kind": "note" },
+    { "at": "20:25", "unitName": "Panther Heavy Tank", "quantity": 1 },
+    {
+      "at": "22:00", "unitName": "Choice", "kind": "choice",
+      "options": [
+        { "if": "armor", "unitName": "Pak 40 Anti-tank Gun Team", "quantity": 1 },
+        { "if": "otherwise", "unitName": "Panzer IV Medium Tank", "quantity": 1 }
+      ]
+    },
+    { "at": "22:45", "unitName": "Reinforce, repair the tanks and spend munitions before the next push.", "unitNamePt": "Reforce, conserte os tanques e gaste munição antes do próximo avanço.", "kind": "note" }
+  ],
+  "loop": { "from": "22:00", "every": "3:00" }
+}
