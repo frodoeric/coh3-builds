@@ -1,0 +1,40 @@
+{
+  "title": "Barracks Tank Depot",
+  "mode": "4v4",
+  "patch": "3.0.5",
+  "source": "Public 3v3/4v4 wins on cohdb (1200+ ELO)",
+  "myFaction": "Americans",
+  "battlegroup": "Airborne Battlegroup",
+  "notes": "Barracks into Tank Depot has the best 4v4 record of any USF build on cohdb for 3.0.5 (61% of 5,930 games, all ratings). Times are the medians of 16 public team-game wins with this build (3.0.5, 1200-1800 average ELO, almost all 4v4); half of them used Airborne, so the build does too. Paradrops and air strikes have no fixed time: the notes say when the winners used them. From 21:00 a suggested loop (not from the replays) repeats every 3:00.",
+  "steps": [
+    { "at": "0:05", "unitName": "Barracks", "kind": "building" },
+    { "at": "0:33", "unitName": "Riflemen Squad", "quantity": 1 },
+    { "at": "0:36", "unitName": "1⁄4-ton 4x4 Truck", "quantity": 1 },
+    { "at": "0:50", "unitName": "Pick Airborne Battlegroup. The first paradrop comes around 4:20.", "unitNamePt": "Escolha o Airborne Battlegroup. O primeiro paraquedista chega por volta de 4:20.", "kind": "note" },
+    { "at": "1:36", "unitName": "Riflemen Squad", "quantity": 1 },
+    { "at": "2:00", "unitName": "Grenade Package", "kind": "upgrade" },
+    { "at": "3:28", "unitName": "Riflemen Squad", "quantity": 1 },
+    { "at": "4:20", "unitName": "Paratrooper Squad", "quantity": 1 },
+    { "at": "4:29", "unitName": "Air Support Center", "kind": "upgrade" },
+    { "at": "6:13", "unitName": "M1918 Browning Automatic Rifles", "kind": "upgrade" },
+    { "at": "6:20", "unitName": "Air Support Center: Grasshopper recon now, then a P-47 strafing run on their team weapons near 7:50.", "unitNamePt": "Air Support Center: reconhecimento do Grasshopper agora, depois um ataque do P-47 nas armas de apoio deles por volta de 7:50.", "kind": "note" },
+    { "at": "9:06", "unitName": "Tank Depot", "kind": "building" },
+    { "at": "10:14", "unitName": "Medical Station", "kind": "building" },
+    { "at": "12:08", "unitName": "Engineer Squad", "quantity": 1 },
+    { "at": "13:04", "unitName": "M4(105) Sherman Bulldozer", "quantity": 1 },
+    { "at": "16:06", "unitName": "M18 Hellcat Tank Destroyer", "quantity": 1 },
+    { "at": "17:34", "unitName": "Heavy Barrels", "kind": "upgrade" },
+    { "at": "18:19", "unitName": "Command points: carpet bombing run on their artillery or their tank line.", "unitNamePt": "Pontos de comando: bombardeio de saturação na artilharia deles ou na linha de tanques.", "kind": "note" },
+    { "at": "19:01", "unitName": "M18 Hellcat Tank Destroyer", "quantity": 1 },
+    { "at": "19:58", "unitName": "M4(105) Sherman Bulldozer", "quantity": 1 },
+    {
+      "at": "21:00", "unitName": "Choice", "kind": "choice",
+      "options": [
+        { "if": "armor", "unitName": "M18 Hellcat Tank Destroyer", "quantity": 1 },
+        { "if": "otherwise", "unitName": "M4A1 Sherman Medium Tank", "quantity": 1 }
+      ]
+    },
+    { "at": "21:45", "unitName": "Reinforce, repair the tanks and spend munitions before the next push.", "unitNamePt": "Reforce, conserte os tanques e gaste munição antes do próximo avanço.", "kind": "note" }
+  ],
+  "loop": { "from": "21:00", "every": "3:00" }
+}

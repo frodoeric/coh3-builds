@@ -72,7 +72,7 @@ optional locally.
 | `Site:BlueprintMapFile` | `pbgids.json` next to the catalog file | Blueprint names used by replay import |
 | `Site:ReplayCli` | found under `tools/replay-cli/target/release/` | Path to the replay reader |
 | `Site:LocalGameIcons` | `true` | Show portraits read from the installed game |
-| `Site:CurrentPatch` | `3.0.4` | Game patch shown as current |
+| `Site:CurrentPatch` | `3.0.5` | Game patch shown as current |
 | `Site:BalancePatch` | `3.0.3` | Builds older than this are flagged as possibly outdated |
 | `Site:PublicUrl` | `https://coh3builds.com` | Base of the links in emails |
 | `Site:LikeKey` | created once in the local database | Base64 key (≥ 32 bytes) for the likes/usage hashes; required when hosted |

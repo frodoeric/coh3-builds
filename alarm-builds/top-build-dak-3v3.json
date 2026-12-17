@@ -1,0 +1,37 @@
+{
+  "title": "Mechanized — Panzer follow-up",
+  "mode": "3v3",
+  "patch": "3.0.5",
+  "source": "Public 3v3/4v4 wins on cohdb (1200+ ELO)",
+  "myFaction": "AfrikaKorps",
+  "notes": "Mechanized Kompanie into Panzerarmee Kommand wins 56% of 2,016 games on cohdb for 3.0.5 (all modes and ratings), the best record of the common DAK builds. Times are the medians of only 9 public team-game wins with this build (3.0.5, 1250-1700 average ELO, all 4v4: the opening is the same in 3v3), so treat the late steps as a guide. Battlegroup call-ins are left out. From 21:00 a suggested loop (not from the replays) repeats every 3:00.",
+  "steps": [
+    { "at": "0:07", "unitName": "Kradschützen Motorcycle Team", "quantity": 1 },
+    { "at": "0:15", "unitName": "Panzergrenadier Squad", "quantity": 1 },
+    { "at": "0:35", "unitName": "Panzerpioneer Squad", "quantity": 1 },
+    { "at": "0:52", "unitName": "250 Light Carrier", "quantity": 1 },
+    { "at": "1:00", "unitName": "Pick your battlegroup now. Its call-ins are not in this build: add them when you have the command points.", "unitNamePt": "Escolha seu battlegroup agora. As unidades dele não estão neste build: chame quando tiver os pontos de comando.", "kind": "note" },
+    { "at": "2:09", "unitName": "Light Support Kompanie", "kind": "building" },
+    { "at": "2:44", "unitName": "Combat Half-tracks", "kind": "upgrade" },
+    { "at": "3:19", "unitName": "MG34 Team", "quantity": 1 },
+    { "at": "5:14", "unitName": "Mechanized Kompanie", "kind": "building" },
+    { "at": "5:30", "unitName": "2.5-tonne Medical Truck", "quantity": 1 },
+    { "at": "7:01", "unitName": "8 Rad Armored Car", "quantity": 1 },
+    { "at": "8:30", "unitName": "Command points: call in your battlegroup's first unit about now.", "unitNamePt": "Pontos de comando: chame a primeira unidade do seu battlegroup por agora.", "kind": "note" },
+    { "at": "9:55", "unitName": "Marder III Tank Destroyer", "quantity": 1 },
+    { "at": "12:51", "unitName": "Panzerarmee Kommand", "kind": "building" },
+    { "at": "15:00", "unitName": "Panzer III Medium Tank", "quantity": 1 },
+    { "at": "17:16", "unitName": "Flak 36 Anti-tank Gun Team", "quantity": 1 },
+    { "at": "20:03", "unitName": "Armored Reserves", "kind": "upgrade" },
+    {
+      "at": "21:00", "unitName": "Choice", "kind": "choice",
+      "options": [
+        { "if": "armor", "unitName": "Marder III Tank Destroyer", "quantity": 1 },
+        { "if": "entrenched", "unitName": "Walking Stuka Rocket Launcher", "quantity": 1 },
+        { "if": "otherwise", "unitName": "Panzer III Medium Tank", "quantity": 1 }
+      ]
+    },
+    { "at": "21:45", "unitName": "Reinforce, repair the tanks and spend munitions before the next push.", "unitNamePt": "Reforce, conserte os tanques e gaste munição antes do próximo avanço.", "kind": "note" }
+  ],
+  "loop": { "from": "21:00", "every": "3:00" }
+}
