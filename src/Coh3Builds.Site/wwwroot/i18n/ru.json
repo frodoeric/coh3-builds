@@ -106,8 +106,10 @@
   "Loading unit data… (the first run downloads the game data, this can take a minute)": "Загрузка данных о юнитах… (при первом запуске скачиваются данные игры, это может занять минуту)",
   "Log in": "Войти",
   "Log in or create an account to publish builds.": "Войди или создай аккаунт, чтобы публиковать билды.",
+  "Log in to create a draft or to see yours.": "Войди, чтобы создать драфт или посмотреть свои.",
   "Log in to do this.": "Войди, чтобы сделать это.",
   "Log in to keep builds in your profile": "Войди, чтобы сохранять билды в профиле",
+  "Log in to open this draft.": "Войди, чтобы открыть этот драфт.",
   "Log out": "Выйти",
   "Loop every": "Повтор каждые",
   "Loop from": "Повтор с",
@@ -118,6 +120,7 @@
   "Made for {what}": "Сделан для: {what}",
   "Map": "Карта",
   "Map (optional)": "Карта (необязательно)",
+  "Map, sides and, in the playoffs, battlegroup bans for a Ladder Tournament match, one choice at a time: each team chooses on its own turn.": "Карта, стороны и, в плей-офф, баны battlegroup для матча Ladder Tournament, по одному выбору за раз: каждая команда выбирает в свой ход.",
   "Message": "Сообщение",
   "Missing or invalid visitor id.": "Отсутствует или неверен идентификатор посетителя.",
   "Mode": "Режим",
@@ -454,5 +457,7 @@
   "(default)": "(по умолчанию)",
   "default in {n} s": "по умолчанию через {n} с",
   "Taken if you pick nothing within {n} s of the warning": "Выбирается, если за {n} с после предупреждения ничего не выбрать",
-  "Default option: taken when the player picks nothing in time": "Вариант по умолчанию: выбирается, если игрок не выбрал вовремя"
+  "Default option: taken when the player picks nothing in time": "Вариант по умолчанию: выбирается, если игрок не выбрал вовремя",
+  "↻ Repeat the loop": "↻ Повторять цикл",
+  "Loop off: the steps marked ↻ play once.": "Цикл выключен: шаги с ↻ звучат один раз."
 }

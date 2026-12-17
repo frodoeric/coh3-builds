@@ -150,8 +150,10 @@ app.Use(async (context, next) =>
     var headers = context.Response.Headers;
     headers["X-Content-Type-Options"] = "nosniff";
     headers["Referrer-Policy"] = "no-referrer";
+    // img-src also allows the Ladder Tournament's own site: the Pick and Ban page shows the tournament's logo from there
+    // (pedido do usuário, 13/12/2026: "pode redirecionar via url direto").
     headers["Content-Security-Policy"] =
-        "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; worker-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+        "default-src 'self'; img-src 'self' data: https://laddertournament.com.br; style-src 'self'; script-src 'self'; worker-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
     await next();
 });
 app.UseRateLimiter();

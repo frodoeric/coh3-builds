@@ -106,8 +106,10 @@
   "Loading unit data… (the first run downloads the game data, this can take a minute)": "Einheitendaten werden geladen… (beim ersten Start werden die Spieldaten heruntergeladen, das kann eine Minute dauern)",
   "Log in": "Einloggen",
   "Log in or create an account to publish builds.": "Logge dich ein oder erstelle ein Konto, um Builds zu veröffentlichen.",
+  "Log in to create a draft or to see yours.": "Logge dich ein, um einen Draft zu erstellen oder deine zu sehen.",
   "Log in to do this.": "Logge dich ein, um das zu tun.",
   "Log in to keep builds in your profile": "Logge dich ein, um Builds in deinem Profil zu behalten",
+  "Log in to open this draft.": "Logge dich ein, um diesen Draft zu öffnen.",
   "Log out": "Ausloggen",
   "Loop every": "Loop alle",
   "Loop from": "Loop ab",
@@ -118,6 +120,7 @@
   "Made for {what}": "Erstellt für {what}",
   "Map": "Karte",
   "Map (optional)": "Karte (optional)",
+  "Map, sides and, in the playoffs, battlegroup bans for a Ladder Tournament match, one choice at a time: each team chooses on its own turn.": "Karte, Seiten und in den Playoffs Battlegroup-Bans für ein Match des Ladder Tournament, eine Wahl nach der anderen: Jedes Team wählt, wenn es an der Reihe ist.",
   "Message": "Nachricht",
   "Missing or invalid visitor id.": "Fehlende oder ungültige Besucher-ID.",
   "Mode": "Modus",
@@ -454,5 +457,7 @@
   "(default)": "(Standard)",
   "default in {n} s": "Standard in {n} s",
   "Taken if you pick nothing within {n} s of the warning": "Wird genommen, wenn du {n} s nach der Warnung nichts wählst",
-  "Default option: taken when the player picks nothing in time": "Standardoption: wird genommen, wenn der Spieler nicht rechtzeitig wählt"
+  "Default option: taken when the player picks nothing in time": "Standardoption: wird genommen, wenn der Spieler nicht rechtzeitig wählt",
+  "↻ Repeat the loop": "↻ Schleife wiederholen",
+  "Loop off: the steps marked ↻ play once.": "Schleife aus: Die mit ↻ markierten Schritte kommen nur einmal."
 }

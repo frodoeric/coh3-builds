@@ -106,8 +106,10 @@
   "Loading unit data… (the first run downloads the game data, this can take a minute)": "유닛 데이터를 불러오는 중… (처음에는 게임 데이터를 내려받아서 1분 정도 걸릴 수 있어요)",
   "Log in": "로그인",
   "Log in or create an account to publish builds.": "빌드를 게시하려면 로그인하거나 계정을 만드세요.",
+  "Log in to create a draft or to see yours.": "로그인하면 드래프트를 만들거나 내 드래프트를 볼 수 있습니다.",
   "Log in to do this.": "이 작업은 로그인이 필요해요.",
   "Log in to keep builds in your profile": "프로필에 빌드를 보관하려면 로그인하세요",
+  "Log in to open this draft.": "이 드래프트를 열려면 로그인하세요.",
   "Log out": "로그아웃",
   "Loop every": "반복 간격",
   "Loop from": "반복 시작",
@@ -118,6 +120,7 @@
   "Made for {what}": "{what}용",
   "Map": "맵",
   "Map (optional)": "맵 (선택 사항)",
+  "Map, sides and, in the playoffs, battlegroup bans for a Ladder Tournament match, one choice at a time: each team chooses on its own turn.": "Ladder Tournament 경기의 맵, 진영, 그리고 플레이오프에서는 배틀그룹 밴을 한 번에 하나씩 정합니다. 각 팀은 자기 차례에 선택합니다.",
   "Message": "메시지",
   "Missing or invalid visitor id.": "방문자 ID가 없거나 올바르지 않아요.",
   "Mode": "모드",
@@ -454,5 +457,7 @@
   "(default)": "(기본)",
   "default in {n} s": "{n}초 후 기본",
   "Taken if you pick nothing within {n} s of the warning": "경고 후 {n}초 안에 고르지 않으면 이것으로 정해집니다",
-  "Default option: taken when the player picks nothing in time": "기본 선택지: 플레이어가 제때 고르지 않으면 이것으로 정해집니다"
+  "Default option: taken when the player picks nothing in time": "기본 선택지: 플레이어가 제때 고르지 않으면 이것으로 정해집니다",
+  "↻ Repeat the loop": "↻ 루프 반복",
+  "Loop off: the steps marked ↻ play once.": "루프 꺼짐: ↻ 표시된 단계는 한 번만 재생됩니다."
 }

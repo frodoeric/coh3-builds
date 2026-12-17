@@ -106,8 +106,10 @@
   "Loading unit data… (the first run downloads the game data, this can take a minute)": "ユニットデータを読み込み中…(初回はゲームデータをダウンロードするため、1分ほどかかることがあります)",
   "Log in": "ログイン",
   "Log in or create an account to publish builds.": "ビルドを公開するにはログインするかアカウントを作成してください。",
+  "Log in to create a draft or to see yours.": "ログインすると、ドラフトの作成や自分のドラフトの確認ができます。",
   "Log in to do this.": "この操作にはログインが必要です。",
   "Log in to keep builds in your profile": "ビルドをプロフィールに保存するにはログインしてください",
+  "Log in to open this draft.": "このドラフトを開くにはログインしてください。",
   "Log out": "ログアウト",
   "Loop every": "ループ間隔",
   "Loop from": "ループ開始",
@@ -118,6 +120,7 @@
   "Made for {what}": "{what}向け",
   "Map": "マップ",
   "Map (optional)": "マップ(任意)",
+  "Map, sides and, in the playoffs, battlegroup bans for a Ladder Tournament match, one choice at a time: each team chooses on its own turn.": "Ladder Tournament の試合のマップ、陣営、プレーオフではバトルグループのBANを、1つずつ決めます。各チームは自分の番に選びます。",
   "Message": "メッセージ",
   "Missing or invalid visitor id.": "訪問者IDがないか、無効です。",
   "Mode": "モード",
@@ -454,5 +457,7 @@
   "(default)": "(既定)",
   "default in {n} s": "{n} 秒で既定",
   "Taken if you pick nothing within {n} s of the warning": "警告から {n} 秒以内に何も選ばないとこれになります",
-  "Default option: taken when the player picks nothing in time": "既定の選択肢: プレイヤーが時間内に選ばなかったときに使われます"
+  "Default option: taken when the player picks nothing in time": "既定の選択肢: プレイヤーが時間内に選ばなかったときに使われます",
+  "↻ Repeat the loop": "↻ ループを繰り返す",
+  "Loop off: the steps marked ↻ play once.": "ループはオフ：↻ のついたステップは1回だけ流れます。"
 }

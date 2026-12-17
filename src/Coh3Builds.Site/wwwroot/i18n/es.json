@@ -107,8 +107,10 @@
   "Loading unit data… (the first run downloads the game data, this can take a minute)": "Cargando datos de unidades… (la primera vez se descargan los datos del juego, puede tardar un minuto)",
   "Log in": "Iniciar sesión",
   "Log in or create an account to publish builds.": "Inicia sesión o crea una cuenta para publicar builds.",
+  "Log in to create a draft or to see yours.": "Inicia sesión para crear un draft o ver los tuyos.",
   "Log in to do this.": "Inicia sesión para hacer esto.",
   "Log in to keep builds in your profile": "Inicia sesión para guardar builds en tu perfil",
+  "Log in to open this draft.": "Inicia sesión para abrir este draft.",
   "Log out": "Cerrar sesión",
   "Loop every": "Repetir cada",
   "Loop from": "Loop desde",
@@ -119,6 +121,7 @@
   "Made for {what}": "Hecho para {what}",
   "Map": "Mapa",
   "Map (optional)": "Mapa (opcional)",
+  "Map, sides and, in the playoffs, battlegroup bans for a Ladder Tournament match, one choice at a time: each team chooses on its own turn.": "Mapa, bandos y, en los playoffs, bans de battlegroup de una partida del Ladder Tournament, una elección a la vez: cada equipo elige en su turno.",
   "Message": "Mensaje",
   "Missing or invalid visitor id.": "Falta el identificador de visitante o no es válido.",
   "Mode": "Modo",
@@ -454,5 +457,7 @@
   "(default)": "(por defecto)",
   "default in {n} s": "por defecto en {n} s",
   "Taken if you pick nothing within {n} s of the warning": "Se elige si no escoges nada en {n} s tras el aviso",
-  "Default option: taken when the player picks nothing in time": "Opción por defecto: se elige si el jugador no escoge a tiempo"
+  "Default option: taken when the player picks nothing in time": "Opción por defecto: se elige si el jugador no escoge a tiempo",
+  "↻ Repeat the loop": "↻ Repetir el bucle",
+  "Loop off: the steps marked ↻ play once.": "Bucle desactivado: los pasos marcados con ↻ suenan una vez."
 }

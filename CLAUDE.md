@@ -38,7 +38,8 @@ alarm-builds/            builds de base (versionados, sem dado de jogador)
 ## Build site (`src/Coh3Builds.Site`)
 
 Página estática sem build (`wwwroot/`: `app.js` lista/build/editor, `alarm.js` o alarme, `ticker.js` o worker, `theme.js` o tema),
-servida pelo ASP.NET com CSP `'self'` (texto do visitante sempre via `textContent`). `AssetVersions` põe a versão
+servida pelo ASP.NET com CSP `'self'` (texto do visitante sempre via `textContent`; a única exceção é `img-src
+https://laddertournament.com.br`, para o logo do torneio no Pick and Ban). `AssetVersions` põe a versão
 de cada script na página para o navegador nunca usar uma cópia velha.
 
 - **Página inicial** (`#/`, `introPage` no `app.js`, pedido do usuário em 04/12/2026): apresentação do alarme (título,
@@ -46,7 +47,7 @@ de cada script na página para o navegador nunca usar uma cópia velha.
   logo grande (`logo-large.webp`, centrado no corpo redondo do cronômetro para ficar concêntrico com o mostrador; só escala, nunca esticado) num mostrador de cronômetro feito em CSS e três passos de "How it works". **A lista
   de builds é `#/builds`** (o link "Builds" do cabeçalho e os "Back to the builds"); o logo do cabeçalho leva a `#/`.
   Um caminho desconhecido continua abrindo a lista.
-- **Draft do torneio** (`#/tournament`, `tournamentPage` no `app.js`, pedido do usuário em 04/12/2026): picks e bans de
+- **Draft do torneio**, no menu **"Pick and Ban System"** desde 13/12/2026 (`#/tournament`, `tournamentPage` no `app.js`, pedido do usuário em 04/12/2026): picks e bans de
   uma partida do Ladder Tournament (laddertournament.com.br, regras 7 e 8). **O código não fica neste repositório
   público**: a página (`Private/tournament.js`, no `.gitignore`) e a API dela (um módulo de servidor, ver "Módulos
   privados" abaixo) moram no repositório privado de deploy, que os copia para `Private/` no publish; o README de lá
@@ -54,8 +55,11 @@ de cada script na página para o navegador nunca usar uma cópia velha.
   mapas). Aqui ficam só o gancho: `Site:TournamentUsers` (appsettings, nomes de usuário, sem diferenciar maiúsculas;
   vazio = ninguém; pedido do usuário, 05/12/2026: "deixe visível somente para meu usuário") → `TournamentAccess`, que
   um módulo pode ampliar com `AlsoAllow` (a conta convidada para um draft vê a página) — `IsListed` continua sendo só a
-  lista. O `/api/account/me` diz `tournament: true/false`, o link do menu (`#nav-tournament`) começa `hidden` e o
-  `renderNav` mostra. A página sai só em `GET /api/private/tournament` para conta permitida (404 para os outros,
+  lista. O `/api/account/me` diz `tournament: true/false`. **Sem login** (pedido do usuário, 16/12/2026: "o menu Pick and
+  Ban System precisa estar visivel tambem para quem nao estiver logado, somente para criar etc ai precisa autenticar"):
+  o link do menu (`#nav-tournament`) aparece para o visitante, `#/tournament` mostra uma apresentação com "Log in" e
+  "Sign up", e o link de um draft (`#/tournament/<id>`) vai para o login e volta ao draft (`?next=`). O `renderNav` só
+  esconde o link de uma conta logada que o servidor não permite. A página do draft sai só em `GET /api/private/tournament` para conta permitida (404 para os outros,
   `private, no-store`, endereço sem `.js` para nenhum cache de borda guardar). Para rodar localmente, copie de lá
   `private/tournament.js` para `src/Coh3Builds.Site/Private/` e o `Coh3Builds.Tournament.dll` compilado para
   `src/Coh3Builds.Site/Private/extensions/` (ou para o `Private/extensions` da pasta publicada). Sem eles, a rota dá
@@ -191,7 +195,11 @@ de cada script na página para o navegador nunca usar uma cópia velha.
   tocam uma vez e depois de novo a cada `every`, até 60:00 ou Stop. `BuildValidator.CheckLoop`: `every` de 0:30 a
   15:00, pelo menos um passo depois de `from`, e os passos repetidos cabem numa rodada. No navegador, `expandLoop`
   copia os passos antes do `onePerUnit`. SQLite: coluna `loop` (JSON; banco antigo ganha a coluna com `ALTER TABLE`).
-  Nos `alarm-builds/*.json`: `"loop": {"from": "20:00", "every": "3:00"}`.
+  Nos `alarm-builds/*.json`: `"loop": {"from": "20:00", "every": "3:00"}`. **Liga/desliga** (pedido do dono, 12/12/2026):
+  num build com loop, o painel do alarme tem "↻ Repeat the loop", **marcado por padrão** e lembrado no navegador
+  (`prefs.loop`, como `follow`/`float`). Desmarcado, o `expandLoop` recebe `null` (os passos ↻ tocam uma vez), as marcas
+  ↻ ficam apagadas e a nota abaixo dos passos diz que o loop está desligado. Com o alarme tocando, trocar não zera o
+  relógio: `BuildAlarm.setSteps` põe os passos novos e conta como feitos/avisados os que já passaram.
 - **Likes**: sem login, um like por visitante. O navegador guarda um id aleatório (`coh3-visitor`) e manda em
   `X-Visitor`. Guarda só HMAC-SHA256 do id e do IP (chave `Site:LikeKey`, base64 ≥ 32 bytes, obrigatória no ar e
   guardada no Secret Manager; sem ela, local, é criada uma vez no banco), e cada rede conta no máximo

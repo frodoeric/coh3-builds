@@ -32,6 +32,11 @@ public sealed record BattlegroupCallIn(string Name, string? Squad, UnitCost? Cos
 /// (the Semovente). A building-produced squad a call-in also brings (the Canadian Shock's Royal
 /// Engineers) is not gated by it.
 /// </param>
+/// <param name="InMultiplayer">
+/// False for a tree upgrade.json has but players cannot pick (Royal Engineers, Canadian Vanguard, Blocking Force,
+/// Defense, Italian Airborne, Brazilian in 3.0.6): coh3-data's battlegroup.json does not list it. Kept for
+/// <see cref="BattlegroupCatalog.UnitsWith"/>, since what it calls in is still nobody's unit, but never shown as a choice.
+/// </param>
 public sealed record Battlegroup(
     string Id,
     string Name,
@@ -39,7 +44,8 @@ public sealed record Battlegroup(
     IReadOnlyList<BattlegroupUnlock> Unlocks,
     IReadOnlyList<string> GatedUnits,
     IReadOnlyList<BattlegroupCallIn>? CallIns = null,
-    IReadOnlyList<string>? ProductionGated = null)
+    IReadOnlyList<string>? ProductionGated = null,
+    bool InMultiplayer = true)
 {
     public IReadOnlyList<BattlegroupCallIn> CallIns { get; init; } = CallIns ?? [];
     public IReadOnlyList<string> ProductionGated { get; init; } = ProductionGated ?? [];
@@ -80,10 +86,11 @@ public static partial class BattlegroupCatalog
     /// <param name="abilityUnit">An ability's technical name to the unit it calls in, or null when it calls in none.</param>
     /// <param name="squadName">A squad's technical name to its in-game name, or null.</param>
     /// <param name="abilityCost">A call-in ability's technical name to what it costs, when known.</param>
+    /// <param name="multiplayer">coh3-data's battlegroup.json: the battlegroups players can pick. Null marks all as pickable.</param>
     public static IReadOnlyList<Battlegroup> Read(
         JsonNode upgrades, JsonNode abilities, JsonNode squads, string faction,
         IReadOnlyDictionary<string, string> locstrings, Func<string, string?> abilityUnit, Func<string, string?> squadName,
-        Func<string, UnitCost?>? abilityCost = null)
+        Func<string, UnitCost?>? abilityCost = null, JsonNode? multiplayer = null)
     {
         if (UnitCatalog.RaceOf(faction) is not { } race)
             return [];
@@ -92,6 +99,7 @@ public static partial class BattlegroupCatalog
             return [];
 
         var gatedSquads = GatedSquads(squads["races"]?[race], root, squadName);
+        var pickable = multiplayer?["races"]?[root] is JsonObject listed ? listed.Select(kv => kv.Key).ToHashSet(StringComparer.Ordinal) : null;
         var result = new List<Battlegroup>();
         foreach (var (id, folder) in folders)
         {
@@ -133,7 +141,7 @@ public static partial class BattlegroupCatalog
             var gated = callIns.SelectMany(c => c.Squad is null ? [c.Name] : new[] { c.Name, c.Squad })
                 .Concat(gatedSquads.GetValueOrDefault(id) ?? []).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             result.Add(new Battlegroup(id, Text(rootItem.Node, "screen_name", locstrings) ?? Humanized(id), faction, unlocks, gated, callIns,
-                gatedSquads.GetValueOrDefault(id) ?? []));
+                gatedSquads.GetValueOrDefault(id) ?? [], pickable?.Contains(id) ?? true));
         }
 
         // The game data can give two battlegroups one name (Italian Airborne says "Elite Forces").

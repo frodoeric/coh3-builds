@@ -612,12 +612,13 @@ async function buildPage(id) {
   const token = tokens()[id];
   // voiceName '' = the best voice of the language (voicesFor); a picked one is remembered per language.
   const settings = { language: p.language, voiceName: p.voices?.[p.language] ?? '', volume: volumeOf(p), lead: Number(p.lead) || 10,
-    opponent: build.vsFaction ?? '', follow: p.follow ?? true, float: p.float ?? true };
+    opponent: build.vsFaction ?? '', follow: p.follow ?? true, float: p.float ?? true, loop: p.loop ?? true };
 
   const clockEl = h('div', { class: 'clock' }, '0:00');
   const nextEl = h('div', { class: 'next-line muted' }, t('Press Start when the match begins.'));
   const delayEl = h('div', { class: 'delay' });
   const stepsEl = h('ol', { class: 'steps' });
+  const loopNote = build.loop ? h('p', { class: 'loop-note' }, '↻ ', loopText(build.loop)) : null;
   // The first Start of this page load tells the site the build was used (it counts once a day per visitor).
   let useSent = false;
   const usesEl = h('span');
@@ -744,8 +745,10 @@ async function buildPage(id) {
         pick.auto ? h('span', { class: 'muted small' }, t('(default)')) : null) : null].filter(Boolean));
   }
 
+  // The loop's later rounds play only with "Repeat the loop" ticked (settings.loop, on by default; owner's request,
+  // 12/12/2026). Off, the steps marked ↻ play once, like the rest of the build.
   function alarmSteps() {
-    return onePerUnit(expandLoop(resolveChoices(build.steps, settings.opponent || null), build.loop),
+    return onePerUnit(expandLoop(resolveChoices(build.steps, settings.opponent || null), settings.loop ? build.loop : null),
       name => unitOf(build.faction, name)?.buildSeconds ?? null);
   }
 
@@ -754,7 +757,22 @@ async function buildPage(id) {
     const steps = alarmSteps();
     alarm = new BuildAlarm({ steps, signals: catalog.signals, language: settings.language, voiceName: settings.voiceName, volume: settings.volume,
       leadSeconds: settings.lead, onChange: update, onSay: (_, text) => floating?.said(text), resolve: resolveStep });
+    showRows(steps);
+  }
+
+  // The loop turned on or off: a running alarm keeps its clock and goes on with the new steps.
+  function setLoop(on) {
+    settings.loop = on;
+    savePrefs({ loop: on });
+    if (!alarm?.running) { setupAlarm(); return; }
+    alarm.setSteps(alarmSteps());
+    showRows(alarm.steps);
+  }
+
+  function showRows(steps) {
     followed = null;
+    stepsEl.classList.toggle('loop-off', !!build.loop && !settings.loop);
+    loopNote?.replaceChildren('↻ ', settings.loop ? loopText(build.loop) : t('Loop off: the steps marked ↻ play once.'));
     // One row per unit of the first time through; the loop's later rounds light up the same rows.
     rows = steps.filter(step => step.round === 0).map(step => {
       const body = step.kind === 'choice' ? h('div', { class: 'choice-body' }) : h('span', {}, stepLabel(step));
@@ -814,7 +832,7 @@ async function buildPage(id) {
     followNext();
     if (nextStep) {
       nextEl.textContent = `${t('Next at {time}', { time: clock(nextStep.at) })}${nextStep.round > 0 ? ` (${t('loop, round {n}', { n: nextStep.round + 1 })})` : ''}: ${liveLabel(nextStep)}`;
-    } else if (alarm.running) nextEl.textContent = t('Last step done.');
+    } else nextEl.textContent = alarm.running ? t('Last step done.') : t('Press Start when the match begins.');
     floating?.update();
     const stats = alarm.delayStats();
     delayEl.textContent = stats ? t('Timer delay over {count} warnings: avg {avg} ms, max {max} ms', { count: stats.count, avg: Math.round(stats.avg), max: Math.round(stats.max) }) : '';
@@ -953,6 +971,8 @@ async function buildPage(id) {
       followed = null;
       update();
     } }), t('Scroll to the next step')),
+    build.loop ? h('label', { class: 'check', title: loopText(build.loop) },
+      h('input', { type: 'checkbox', checked: settings.loop, onchange: e => setLoop(e.target.checked) }), t('↻ Repeat the loop')) : null,
     delayEl,
     onPhone() ? phoneTip() : null);
 
@@ -1039,7 +1059,7 @@ async function buildPage(id) {
     h('div', { class: 'build-layout' }, h('div', {}, h('h2', {}, t('Steps (one line per unit)')),
       h('p', { class: 'muted small' }, t('While the alarm runs, click the step you are on to move the timer there.')),
       incompleteWarning(unknownSteps(build).size), stepsEl,
-      build.loop ? h('p', { class: 'loop-note' }, '↻ ', loopText(build.loop)) : null), player));
+      loopNote), player));
   setupAlarm();
 }
 
@@ -1437,9 +1457,9 @@ async function loadMe() {
 }
 
 function renderNav() {
-  // The Tournament link only for the accounts the server allows.
+  // Visitors see the Pick and Ban link too (its page asks them to log in); hidden only for an account the server refuses.
   const tournament = document.getElementById('nav-tournament');
-  if (tournament) tournament.hidden = !me?.tournament;
+  if (tournament) tournament.hidden = !!me && !me.tournament;
   const nav = document.getElementById('account-nav');
   if (!nav) return;
   nav.replaceChildren(...(me
@@ -1943,10 +1963,26 @@ function introPage() {
 
 // ---------- tournament draft ----------
 // Only for the accounts the server allows (me.tournament): the page's code is not in wwwroot and the server answers 404
-// to anyone else, so the address alone shows the build list like any unknown page.
+// to anyone else. A visitor gets a page that says what it is and asks for a login; a draft's own link (an invitation)
+// goes straight to the login and comes back to the draft.
 
-async function tournamentRoute() {
-  if (!me?.tournament) return listPage();
+async function tournamentRoute(id) {
+  if (!me) {
+    const next = `?next=${encodeURIComponent(id ? `#/tournament/${id}` : '#/tournament')}`;
+    if (id) {
+      flash = h('div', { class: 'notice' }, t('Log in to open this draft.'));
+      location.replace(`#/login${next}`); // not a new history entry: "back" must not land here and be sent on again
+      return;
+    }
+    render(h('h1', {}, 'Pick and Ban System'),
+      h('p', { class: 'muted' }, t('Map, sides and, in the playoffs, battlegroup bans for a Ladder Tournament match, one choice at a time: each team chooses on its own turn.'), ' ',
+        h('a', { href: 'https://laddertournament.com.br', rel: 'noopener' }, 'laddertournament.com.br')),
+      h('p', {}, t('Log in to create a draft or to see yours.')),
+      h('div', { class: 'row' }, h('a', { class: 'btn primary', href: `#/login${next}` }, t('Log in')),
+        h('a', { class: 'btn', href: `#/signup${next}` }, t('Sign up'))));
+    return;
+  }
+  if (!me.tournament) return listPage();
   const { tournamentPage } = await import('/api/private/tournament');
   return tournamentPage({ h, t, render, store, FACTION_LABEL, factionData, getCatalog });
 }
@@ -1982,7 +2018,7 @@ async function route() {
       if (params.has('token')) history.replaceState(null, '', `#/edit/${parts[1]}`);
       await editorPage({ id: parts[1] });
     } else if (parts[0] === 'builds') await listPage();
-    else if (parts[0] === 'tournament') await tournamentRoute();
+    else if (parts[0] === 'tournament') await tournamentRoute(parts[1]);
     else if (parts.length === 0) introPage();
     else await listPage();
   } catch (error) {

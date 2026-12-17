@@ -106,8 +106,10 @@
   "Loading unit data… (the first run downloads the game data, this can take a minute)": "正在加载单位数据…（首次运行需下载游戏数据，可能要一分钟）",
   "Log in": "登录",
   "Log in or create an account to publish builds.": "登录或注册账号后即可发布出兵顺序。",
+  "Log in to create a draft or to see yours.": "登录后即可创建选禁或查看你的选禁。",
   "Log in to do this.": "请登录后再操作。",
   "Log in to keep builds in your profile": "登录后可将出兵顺序保存到个人资料",
+  "Log in to open this draft.": "请登录以打开此选禁。",
   "Log out": "退出登录",
   "Loop every": "循环间隔",
   "Loop from": "循环起点",
@@ -118,6 +120,7 @@
   "Made for {what}": "适用于 {what}",
   "Map": "地图",
   "Map (optional)": "地图（可选）",
+  "Map, sides and, in the playoffs, battlegroup bans for a Ladder Tournament match, one choice at a time: each team chooses on its own turn.": "为 Ladder Tournament 的比赛选择地图和阵营，季后赛还包括禁用战斗群，每次一个选择：各队在自己的回合选择。",
   "Message": "留言",
   "Missing or invalid visitor id.": "访客 ID 缺失或无效。",
   "Mode": "模式",
@@ -454,5 +457,7 @@
   "(default)": "(默认)",
   "default in {n} s": "{n} 秒后默认",
   "Taken if you pick nothing within {n} s of the warning": "警告后 {n} 秒内未选择时采用",
-  "Default option: taken when the player picks nothing in time": "默认选项：玩家未及时选择时采用"
+  "Default option: taken when the player picks nothing in time": "默认选项：玩家未及时选择时采用",
+  "↻ Repeat the loop": "↻ 重复循环",
+  "Loop off: the steps marked ↻ play once.": "循环已关闭：标有 ↻ 的步骤只播放一次。"
 }
