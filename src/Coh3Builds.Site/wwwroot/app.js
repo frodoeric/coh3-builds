@@ -1341,9 +1341,9 @@ async function loadMe() {
 }
 
 function renderNav() {
-  // The Tournament link only for the accounts the server allows.
+  // Visitors see the Pick and Ban link too (its page asks them to log in); hidden only for an account the server refuses.
   const tournament = document.getElementById('nav-tournament');
-  if (tournament) tournament.hidden = !me?.tournament;
+  if (tournament) tournament.hidden = !!me && !me.tournament;
   const nav = document.getElementById('account-nav');
   if (!nav) return;
   nav.replaceChildren(...(me
@@ -1847,10 +1847,26 @@ function introPage() {
 
 // ---------- tournament draft ----------
 // Only for the accounts the server allows (me.tournament): the page's code is not in wwwroot and the server answers 404
-// to anyone else, so the address alone shows the build list like any unknown page.
+// to anyone else. A visitor gets a page that says what it is and asks for a login; a draft's own link (an invitation)
+// goes straight to the login and comes back to the draft.
 
-async function tournamentRoute() {
-  if (!me?.tournament) return listPage();
+async function tournamentRoute(id) {
+  if (!me) {
+    const next = `?next=${encodeURIComponent(id ? `#/tournament/${id}` : '#/tournament')}`;
+    if (id) {
+      flash = h('div', { class: 'notice' }, t('Log in to open this draft.'));
+      location.replace(`#/login${next}`); // not a new history entry: "back" must not land here and be sent on again
+      return;
+    }
+    render(h('h1', {}, 'Pick and Ban System'),
+      h('p', { class: 'muted' }, t('Map, sides and, in the playoffs, battlegroup bans for a Ladder Tournament match, one choice at a time: each team chooses on its own turn.'), ' ',
+        h('a', { href: 'https://laddertournament.com.br', rel: 'noopener' }, 'laddertournament.com.br')),
+      h('p', {}, t('Log in to create a draft or to see yours.')),
+      h('div', { class: 'row' }, h('a', { class: 'btn primary', href: `#/login${next}` }, t('Log in')),
+        h('a', { class: 'btn', href: `#/signup${next}` }, t('Sign up'))));
+    return;
+  }
+  if (!me.tournament) return listPage();
   const { tournamentPage } = await import('/api/private/tournament');
   return tournamentPage({ h, t, render, store, FACTION_LABEL, factionData, getCatalog });
 }
@@ -1886,7 +1902,7 @@ async function route() {
       if (params.has('token')) history.replaceState(null, '', `#/edit/${parts[1]}`);
       await editorPage({ id: parts[1] });
     } else if (parts[0] === 'builds') await listPage();
-    else if (parts[0] === 'tournament') await tournamentRoute();
+    else if (parts[0] === 'tournament') await tournamentRoute(parts[1]);
     else if (parts.length === 0) introPage();
     else await listPage();
   } catch (error) {
