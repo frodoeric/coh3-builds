@@ -1386,6 +1386,39 @@ public sealed class BaseBuildsTests
         var option = Assert.Single(input.Steps[3].Options!);
         Assert.Equal(("earlyMachineGun", "Wehrmacht", "unit", "Dingo Light Scout Car"), (option.If, option.VsFaction, option.Kind, option.Name));
     }
+
+    [Fact]
+    public void A_choice_keeps_its_default_option_and_the_json_leaves_it_out_when_false()
+    {
+        var input = BaseBuilds.Read(JsonNode.Parse("""
+            { "title": "Default test", "myFaction": "British", "steps": [
+              { "at": "6:15", "unitName": "Choice", "kind": "choice", "options": [
+                { "if": "entrenched", "unitName": "Bishop Self-propelled Artillery" },
+                { "if": "infantry", "unitName": "M3 Stuart Light Tank", "default": true } ] } ] }
+            """)!);
+
+        var options = input.Steps[0].Options!;
+        Assert.Equal([false, true], options.Select(o => o.Default));
+        var json = System.Text.Json.JsonSerializer.Serialize(options, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(json, "\"default\""));
+        Assert.Contains("\"default\":true", json);
+    }
+
+    [Fact]
+    public void A_choice_has_at_most_one_default_option()
+    {
+        var input = new BuildInput("Default test", "me", "British", null, null, null,
+        [
+            new BuildStep(30, "choice", "Choice", Options:
+            [
+                new BuildOption("armor", null, "note", "Build AT", Default: true),
+                new BuildOption("otherwise", null, "note", "Build a tank", Default: true),
+            ]),
+        ]);
+
+        Assert.Contains(BuildValidator.Validate(input, null).Errors, e => e.Contains("at most one default"));
+        Assert.Empty(BuildValidator.Validate(input with { Steps = [input.Steps[0] with { Options = [input.Steps[0].Options![0], input.Steps[0].Options![1] with { Default = false }] }] }, null).Errors);
+    }
 }
 
 public sealed class TournamentAccessTests

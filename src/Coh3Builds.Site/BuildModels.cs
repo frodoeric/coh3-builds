@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Coh3Builds.GameData.BlueprintLookup;
 
 namespace Coh3Builds.Site;
@@ -16,8 +17,11 @@ public sealed record BuildStep(int At, string Kind, string Name, int Quantity = 
 /// <param name="If">One of the fixed signals (Coh3Builds.GameData.Builds.BuildChoices.Signals): "lightVehicles", "otherwise"...</param>
 /// <param name="Kind">"unit", "building", "upgrade" or "note" (free text).</param>
 /// <param name="NamePt">Only for "note": the same text in Portuguese (optional).</param>
+/// <param name="Default">The option the build page takes when the player does not pick one in time (at most one per choice;
+/// without it: the "otherwise" option, else the first). Left out of the JSON when false, so older builds keep their steps.</param>
 public sealed record BuildOption(string If, string? VsFaction, string Kind, string Name, int Quantity = 1, string? Squad = null,
-    string? NamePt = null);
+    string? NamePt = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Default = false);
 
 /// <summary>
 /// The late-game loop: the steps from <paramref name="From"/> on (seconds) are played once, then again every
@@ -151,6 +155,8 @@ public static partial class BuildValidator
             {
                 if (step.Options is not { Count: >= 1 and <= 6 })
                     errors.Add($"Step at {at}: a choice has 1 to 6 options.");
+                if (step.Options?.Count(o => o.Default) > 1)
+                    errors.Add($"Step at {at}: a choice has at most one default option.");
                 foreach (var option in step.Options ?? [])
                 {
                     if (option.If is null || (catalog is not null && !catalog.Signals.ContainsKey(option.If)))
