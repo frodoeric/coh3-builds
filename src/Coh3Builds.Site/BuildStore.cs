@@ -51,6 +51,9 @@ public interface IBuildStore
     /// <summary>The account with this username (any case) and its password hash.</summary>
     (Account Account, string PasswordHash)? FindAccount(string username);
     Account? GetAccount(string id);
+    /// <summary>Every account's username and nickname (both public), ordered by username without case, at most
+    /// <paramref name="limit"/>: for a module that lets a player pick another (never the email).</summary>
+    IReadOnlyList<AccountName> ListAccountNames(int limit);
     /// <summary>The account with this email (any case), or null.</summary>
     Account? FindAccountByEmail(string email);
     /// <summary>Gives the account a new email, unconfirmed, and frees the old one; <see cref="EmailChange.Taken"/> when another
@@ -272,6 +275,19 @@ public sealed class BuildStore : IBuildStore
         return (new Account(reader.GetString(0), reader.GetString(1), reader.GetString(3), reader.IsDBNull(4) ? null : reader.GetInt64(4),
             DateTimeOffset.Parse(reader.GetString(5), System.Globalization.CultureInfo.InvariantCulture),
             reader.IsDBNull(6) ? null : reader.GetString(6), reader.GetInt64(7) == 1), reader.GetString(2));
+    }
+
+    public IReadOnlyList<AccountName> ListAccountNames(int limit)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT username, nickname FROM accounts ORDER BY username COLLATE NOCASE LIMIT $limit";
+        command.Parameters.AddWithValue("$limit", Math.Max(0, limit));
+        using var reader = command.ExecuteReader();
+        var names = new List<AccountName>();
+        while (reader.Read())
+            names.Add(new AccountName(reader.GetString(0), reader.GetString(1)));
+        return names;
     }
 
     public Account? FindAccountByEmail(string email) => ReadAccount("email = $value", email.ToLowerInvariant())?.Account;

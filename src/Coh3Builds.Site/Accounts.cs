@@ -15,6 +15,9 @@ public sealed record Account(string Id, string Username, string Nickname, long? 
     public string? Coh3StatsUrl => ProfileId is { } id ? $"https://coh3stats.com/players/{id}/{Uri.EscapeDataString(Nickname)}" : null;
 }
 
+/// <summary>An account's public names: the username (login, profile link) and the CoH3 nickname shown on its builds.</summary>
+public sealed record AccountName(string Username, string Nickname);
+
 /// <summary>A one-time link's record (<see cref="AccountTokens"/>): whose, what for, what it is tied to (a confirmation:
 /// the hash of the email it was sent to) and until when it works.</summary>
 public sealed record AccountToken(string AccountId, string Kind, string? Subject, DateTimeOffset ExpiresAt);

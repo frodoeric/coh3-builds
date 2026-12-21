@@ -203,6 +203,15 @@ public sealed partial class FirestoreBuildStore : IBuildStore
 
     public Account? GetAccount(string id) => AccountSnapshot(id) is { } doc ? ToAccount(doc) : null;
 
+    // Only the two public fields are read (never the email). Ordered here, not in the query: usernames keep their case.
+    public IReadOnlyList<AccountName> ListAccountNames(int limit) =>
+        Wait(_accounts.Select("username", "nickname").GetSnapshotAsync()).Documents
+            .Select(d => new AccountName(Str(d, "username") ?? "", Str(d, "nickname") ?? ""))
+            .Where(a => a.Username.Length > 0)
+            .OrderBy(a => a.Username, StringComparer.OrdinalIgnoreCase)
+            .Take(Math.Max(0, limit))
+            .ToList();
+
     private DocumentSnapshot? AccountSnapshot(string id)
     {
         if (!ValidId(id))
