@@ -68,7 +68,7 @@ de cada script na página para o navegador nunca usar uma cópia velha.
 - **Módulos privados** (`SiteExtensions`, `ISiteExtension`, 05/12/2026): no fim do `Program.cs` o site carrega cada
   `.dll` de `Private/extensions` (relativo ao content root; nenhum por padrão, a pasta não existe aqui) e chama
   `Map(SiteExtensionHost)`, que dá o `WebApplication` (para mapear rotas), o `IDocumentStore`, a conta logada (`Me`),
-  `FindAccount`/`GetAccount` e o `TournamentAccess`. Dll inválida ou que falha é logada e pulada, nunca derruba o
+  `FindAccount`/`GetAccount`, `ListAccountNames` (usuário e nickname de todas as contas, os dois já públicos, nunca o e-mail; para a lista de adversários do Pick and Ban) e o `TournamentAccess`. Dll inválida ou que falha é logada e pulada, nunca derruba o
   site. **`IDocumentStore`** (`DocumentStore.cs`): documentos JSON genéricos por coleção (`^[a-z0-9_-]{1,40}$`), com
   id, lista de contas membros (até 16; `ListFor` traz os de uma conta, mais novo primeiro; `ListAll` traz a coleção inteira, até 500, para a página de admin de um módulo) e versão para concorrência
   otimista (`Save` com a versão esperada, 0 = criar; devolve null se outro gravou antes). SQLite (tabelas `documents`

@@ -30,6 +30,10 @@ public sealed class SiteExtensionHost(WebApplication app, IDocumentStore documen
 
     public Account? GetAccount(string id) => store.GetAccount(id);
 
+    /// <summary>Every account's username and CoH3 nickname (both already public), ordered by username, at most
+    /// <paramref name="limit"/>; never the email.</summary>
+    public IReadOnlyList<AccountName> ListAccountNames(int limit = 1000) => store.ListAccountNames(limit);
+
     /// <summary>Whether the account is listed in Site:TournamentUsers.</summary>
     public bool IsTournamentUser(Account account) => tournament.IsListed(account);
 

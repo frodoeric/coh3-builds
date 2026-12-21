@@ -473,6 +473,19 @@ public abstract class BuildStoreContract
     }
 
     [SkippableFact]
+    public void Account_names_list_usernames_and_nicknames_by_username_without_the_email()
+    {
+        var store = NewStore();
+        store.CreateAccount("zulu", "hash", "Zulu Nick", null, Now, "zulu@example.com");
+        store.CreateAccount("Alpha", "hash", "Alpha Nick", 42, Now);
+        store.CreateAccount("bravo", "hash", "Bravo Nick", null, Now);
+
+        Assert.Equal([new AccountName("Alpha", "Alpha Nick"), new AccountName("bravo", "Bravo Nick"), new AccountName("zulu", "Zulu Nick")],
+            store.ListAccountNames(10));
+        Assert.Equal(["Alpha", "bravo"], store.ListAccountNames(2).Select(a => a.Username));
+    }
+
+    [SkippableFact]
     public void Sessions_last_until_they_expire_or_end()
     {
         var store = NewStore();
