@@ -209,7 +209,10 @@ de cada script na página para o navegador nunca usar uma cópia velha.
   caixa de comentario"): seção "Comments" no fim da página do build (`commentsSection` no `app.js`), mais nova primeiro, 50
   por vez ("Show older comments", `?before=<id>`). **Só com conta** (visitante lê e vê "Log in to comment"). Texto puro
   (`CommentRules.Check`: 1–1000 caracteres, até 30 linhas, quebras de linha guardadas como `\n`, no máximo uma linha em
-  branco seguida, sem caracteres de controle), mostrado com `textContent` e `white-space: pre-wrap`. O autor edita
+  branco seguida, sem caracteres de controle nem os que mudam a direção do texto, U+202A–202E e U+2066–2069; só caracteres
+  invisíveis = vazio), mostrado com `textContent` e `white-space: pre-wrap`. **Teto por build**: `MaxPerBuild` = 500
+  comentários, contando os escondidos (409 "This build has too many comments already." depois disso), porque a lista é
+  pública e lê todos os comentários do build. O autor edita
   (`editedAt`, "edited") e apaga o seu; o **dono do build** apaga qualquer um do build dele; **moderadores** apagam qualquer
   um, veem os escondidos e restauram. Apagar é **de vez** (decisão do usuário). **Denúncia**: só logado, uma por conta
   (só o HMAC da conta, chave dos likes), ninguém denuncia o próprio; `HideAtReports` = 3 denúncias **ainda não vistas**

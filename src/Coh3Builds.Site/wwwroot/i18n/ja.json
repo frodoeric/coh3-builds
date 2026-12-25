@@ -477,5 +477,6 @@
   "Only its author can change this comment.": "このコメントを変更できるのは投稿者だけです。",
   "Only its author, the build's author or a moderator can delete this comment.": "このコメントを削除できるのは投稿者、ビルドの作成者、モデレーターだけです。",
   "You cannot report your own comment.": "自分のコメントは報告できません。",
-  "Only a moderator can do this.": "これができるのはモデレーターだけです。"
+  "Only a moderator can do this.": "これができるのはモデレーターだけです。",
+  "This build has too many comments already.": "このビルドにはすでにコメントが多すぎます。"
 }

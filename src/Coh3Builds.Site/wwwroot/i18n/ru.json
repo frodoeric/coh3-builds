@@ -477,5 +477,6 @@
   "Only its author can change this comment.": "Изменить этот комментарий может только его автор.",
   "Only its author, the build's author or a moderator can delete this comment.": "Удалить этот комментарий может только его автор, автор билда или модератор.",
   "You cannot report your own comment.": "Нельзя пожаловаться на свой комментарий.",
-  "Only a moderator can do this.": "Это может сделать только модератор."
+  "Only a moderator can do this.": "Это может сделать только модератор.",
+  "This build has too many comments already.": "У этого билда уже слишком много комментариев."
 }

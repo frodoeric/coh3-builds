@@ -1570,6 +1570,16 @@ public sealed class CommentRulesTests
     }
 
     [Fact]
+    public void Direction_overrides_are_dropped_and_a_comment_that_shows_nothing_is_empty()
+    {
+        Assert.Null(CommentRules.Check("abc\u202Edef\u2066ghi\u2069", out var clean));
+        Assert.Equal("abcdefghi", clean);
+        Assert.Equal("Write something first.", CommentRules.Check("\u3164\u200D \u202E\u200F", out _));
+        Assert.Null(CommentRules.Check("a\u200Db", out var joined)); // a joiner inside real text stays (emoji, some scripts)
+        Assert.Equal("a\u200Db", joined);
+    }
+
+    [Fact]
     public void Moderators_come_from_their_own_list_or_else_the_tournament_admins()
     {
         Assert.True(new CommentModerators(["frodoeric"]).Allows(Named("FrodoEric")));

@@ -26,13 +26,15 @@ public static partial class CommentRules
     public const int MaxLength = 1000;
     public const int MaxLines = 30;
     public const int HideAtReports = 3;
-    /// <summary>The most comments read for one build (newest first); the page shows them 50 at a time.</summary>
+    /// <summary>The most comments one build holds, hidden ones included (a new one is refused after that), so reading them
+    /// has a ceiling; the page shows them 50 at a time.</summary>
     public const int MaxPerBuild = 500;
 
     public static bool IsHidden(int reports, int cleared) => reports - cleared >= HideAtReports;
 
-    /// <summary>The text as it is kept: line breaks as \n, tabs as spaces, no other control characters, at most one blank
-    /// line in a row, trimmed. Null with the reason when it is empty, too long or has too many lines.</summary>
+    /// <summary>The text as it is kept: line breaks as \n, tabs as spaces, no other control characters and none that change
+    /// the text direction, at most one blank line in a row, trimmed. Null with the reason when it is empty (or shows
+    /// nothing), too long or has too many lines.</summary>
     public static string? Check(string? text, out string clean)
     {
         var builder = new StringBuilder();
@@ -42,11 +44,11 @@ public static partial class CommentRules
                 builder.Append('\n');
             else if (c == '\t')
                 builder.Append(' ');
-            else if (!char.IsControl(c) && c is not ('\u2028' or '\u2029' or '\u200B' or '\uFEFF'))
+            else if (!Dropped(c))
                 builder.Append(c);
         }
         clean = BlankLines().Replace(TrailingSpaces().Replace(builder.ToString(), "\n"), "\n\n").Trim();
-        if (clean.Length == 0)
+        if (clean.All(Invisible))
             return "Write something first.";
         if (clean.Length > MaxLength)
             return "A comment can have at most 1000 characters.";
@@ -54,6 +56,16 @@ public static partial class CommentRules
             return "A comment can have at most 30 lines.";
         return null;
     }
+
+    // Never kept: control characters, line and paragraph separators, the zero-width space, the byte order mark, and the
+    // characters that override or isolate the text direction (U+202A-U+202E, U+2066-U+2069), which can make a comment read
+    // backwards or disguise what follows.
+    private static bool Dropped(char c) => char.IsControl(c)
+        || c is '\u2028' or '\u2029' or '\u200B' or '\uFEFF' or (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069');
+
+    // Shows nothing by itself: a comment made only of these is empty (joiners and direction marks are kept inside real text).
+    private static bool Invisible(char c) => char.IsWhiteSpace(c)
+        || c is '\u200C' or '\u200D' or '\u200E' or '\u200F' or '\u2060' or '\u115F' or '\u1160' or '\u3164' or '\uFFA0';
 
     [GeneratedRegex(@"[ \u00A0]+\n")]
     private static partial Regex TrailingSpaces();

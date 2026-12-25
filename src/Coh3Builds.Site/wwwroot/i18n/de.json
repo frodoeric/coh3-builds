@@ -477,5 +477,6 @@
   "Only its author can change this comment.": "Nur der Verfasser kann diesen Kommentar ändern.",
   "Only its author, the build's author or a moderator can delete this comment.": "Nur der Verfasser, der Autor des Builds oder ein Moderator kann diesen Kommentar löschen.",
   "You cannot report your own comment.": "Du kannst deinen eigenen Kommentar nicht melden.",
-  "Only a moderator can do this.": "Das kann nur ein Moderator."
+  "Only a moderator can do this.": "Das kann nur ein Moderator.",
+  "This build has too many comments already.": "Dieser Build hat bereits zu viele Kommentare."
 }

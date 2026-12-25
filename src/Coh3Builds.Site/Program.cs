@@ -643,7 +643,12 @@ app.MapPost("/api/builds/{id}/comments", (string id, CommentInput input, HttpCon
         return NeedLogin();
     if (CommentRules.Check(input.Text, out var text) is { } error)
         return Results.BadRequest(new { errors = new[] { error } });
-    if (store.Get(id) is not { } build || store.AddComment(id, me, text, DateTimeOffset.UtcNow) is not { } comment)
+    if (store.Get(id) is not { } build)
+        return Results.NotFound();
+    // A ceiling per build (hidden ones count): the public list reads all of a build's comments, so it must stay bounded.
+    if (store.Comments(id, includeHidden: true).Count >= CommentRules.MaxPerBuild)
+        return Results.Json(new { errors = new[] { "This build has too many comments already." } }, statusCode: StatusCodes.Status409Conflict);
+    if (store.AddComment(id, me, text, DateTimeOffset.UtcNow) is not { } comment)
         return Results.NotFound();
     return Results.Ok(new { comment = CommentView(comment, build, me, commentModerators.Allows(me)) });
 }).RequireRateLimiting("comments");

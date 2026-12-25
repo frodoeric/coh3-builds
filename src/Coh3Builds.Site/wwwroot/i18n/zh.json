@@ -477,5 +477,6 @@
   "Only its author can change this comment.": "只有作者可以修改这条评论。",
   "Only its author, the build's author or a moderator can delete this comment.": "只有作者、Build 作者或版主可以删除这条评论。",
   "You cannot report your own comment.": "不能举报自己的评论。",
-  "Only a moderator can do this.": "只有版主可以执行此操作。"
+  "Only a moderator can do this.": "只有版主可以执行此操作。",
+  "This build has too many comments already.": "这个 Build 的评论已经太多了。"
 }
