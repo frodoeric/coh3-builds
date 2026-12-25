@@ -270,6 +270,16 @@ app.MapGet("/api/private/tournament", (HttpContext context) =>
         : Results.NotFound();
 });
 
+// ---------- usage statistics (only the admins: Site:TournamentUsers) ----------
+// Starts and page views per UTC day, for the last ?days= (30 by default, up to 365). A 404 for anyone else, never cached.
+app.MapGet("/api/private/stats", (int? days, HttpContext context) =>
+{
+    context.Response.Headers.CacheControl = "private, no-store";
+    return tournamentAccess.IsListed(Me(context))
+        ? Results.Ok(SiteStats.Report(store, days ?? SiteStats.DefaultDays, DateTimeOffset.UtcNow))
+        : Results.NotFound();
+});
+
 // ---------- accounts ----------
 
 app.MapGet("/api/account/me", (HttpContext context) => Results.Ok(new { account = Me(context) is { } me ? AccountView(me) : null }));
@@ -758,9 +768,10 @@ static IResult NeedLogin() =>
 
 // What the page sees of the logged-in account (never the password hash or the session). Only here is the email shown.
 // `tournament`: whether this account sees the tournament draft (Site:TournamentUsers). `commentModerator`: whether it
-// may remove any comment (CommentModerators).
+// may remove any comment (CommentModerators). `stats`: whether it sees the usage statistics (an admin: Site:TournamentUsers).
 object AccountView(Account a) => new { a.Username, a.Nickname, a.ProfileId, a.Coh3StatsUrl, a.CreatedAt, a.Email, a.EmailVerified,
-    Tournament = tournamentAccess.Allows(a), CommentModerator = commentModerators.Allows(a) };
+    Tournament = tournamentAccess.Allows(a), CommentModerator = commentModerators.Allows(a),
+    Stats = tournamentAccess.IsListed(a) };
 
 // What anyone sees on a profile (never the email).
 static object PublicView(Account a) => new { a.Username, a.Nickname, a.ProfileId, a.Coh3StatsUrl };

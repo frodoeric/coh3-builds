@@ -279,6 +279,18 @@ de cada script na página para o navegador nunca usar uma cópia velha.
   e dia UTC; política `views`: 120/10 min por rede), pelo mesmo código (`CountOnce`): mesma tabela `uses_seen` / mesma
   subcoleção `uses`, com a chave do hash começando por `view:` em vez de `use:` (`SeenKey`), e coluna/campo `views`.
   "👁 N views" nos cartões e na página (some com 0; a página mostra já contando a visita).
+- **Estatísticas por dia** (`Stats.cs`, pedido do dono em 25/12/2026: "estatísticas por dia com uma página só para mim",
+  depois "deixa para acesso para os admins"): cada Start e cada visualização que **conta** (`CountOnce`) também soma 1 no
+  dia UTC daquele build, na mesma transação: SQLite na tabela `daily_counts` (`day`, `build_id`, `uses`, `views`);
+  Firestore em `stats/{dia}` = `{ uses: { <buildId>: n }, views: { <buildId>: n } }` (`Set` com `MergeAll` +
+  `FieldValue.Increment`). Só contagens, nada de visitante. Apagar um build **não** apaga os dias dele (o total do dia
+  continua verdadeiro; a página mostra "(deleted build)"). `IBuildStore.DailyCounts(de, até)` lê; `SiteStats.Report` monta
+  os últimos N dias (1–365, todo dia listado, zeros incluídos) e os builds por starts, depois views. `GET
+  /api/private/stats?days=` só para os admins (`TournamentAccess.IsListed`, a lista `Site:TournamentUsers`; 404 para os
+  outros, `private, no-store`); o `/api/account/me` diz `stats: true/false`. Página `#/stats` (`statsPage` no `app.js`,
+  link "Statistics" no cabeçalho só para admin): períodos de 7/30/90/365 dias, um gráfico de barras por medida (um eixo
+  cada, altura via `el.style`, que a CSP deixa) e tabelas por build e por dia. **Os dias de antes do deploy disso aparecem
+  zerados**: antes o site só guardava o total por build.
 - **Builds incompletos e escolhas mais claras**: o passo de escolha ("se vir X, faça Y") tem ícone próprio, um "if"
   em cinza escuro (`--fork`; o garfo "⑂" saía minúsculo nas fontes do sistema), com tooltip "Choice: depends on what the opponent does" — antes era um "?" laranja que
   parecia unidade não reconhecida. Um passo cuja unidade/base/upgrade (ou opção de escolha) não existe no catálogo atual

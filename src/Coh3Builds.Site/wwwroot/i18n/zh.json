@@ -478,5 +478,17 @@
   "Only its author, the build's author or a moderator can delete this comment.": "只有作者、Build 作者或版主可以删除这条评论。",
   "You cannot report your own comment.": "不能举报自己的评论。",
   "Only a moderator can do this.": "只有版主可以执行此操作。",
-  "This build has too many comments already.": "这个 Build 的评论已经太多了。"
+  "This build has too many comments already.": "这个 Build 的评论已经太多了。",
+  "Statistics": "统计",
+  "Usage statistics": "使用统计",
+  "Each visitor counts once per build and day (UTC). Daily counts began when this page was added: earlier days show zero.": "每位访客每个构建每天（UTC）计一次。按天统计从本页面加入时开始：更早的日期显示为零。",
+  "Last {n} days": "最近 {n} 天",
+  "Alarm starts": "闹钟启动次数",
+  "Page views": "页面浏览量",
+  "Most in a day: {n}": "单日最高：{n}",
+  "Nothing counted in this period yet.": "此期间尚无统计。",
+  "Per build": "按构建",
+  "Per day": "按天",
+  "Day": "日期",
+  "(deleted build)": "（已删除的构建）"
 }

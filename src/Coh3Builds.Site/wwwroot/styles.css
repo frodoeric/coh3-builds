@@ -401,3 +401,23 @@ h1 + .tags { margin: 4px 0 6px; }
 .link-btn.danger { color: var(--danger); }
 .link-btn:disabled { color: var(--muted); cursor: default; text-decoration: none; }
 .hidden-tag { margin-left: 6px; }
+
+/* Usage statistics (#/stats, admins only): one bar a day; the tables below carry the exact numbers. */
+.stat-periods { margin: 12px 0 16px; }
+.stat-periods .chip { text-decoration: none; color: inherit; }
+.stat-periods .chip.on { color: var(--bg); }
+.stat-panels { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
+@media (max-width: 760px) { .stat-panels { grid-template-columns: 1fr; } }
+.stat-panel { border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius); padding: 12px 14px; min-width: 0; }
+.stat-panel h2 { margin: 0 0 10px; font-size: 15px; }
+.stat-total { font-family: var(--mono, ui-monospace, Consolas, monospace); font-size: 22px; margin-left: 6px; }
+.stat-chart { display: flex; align-items: stretch; gap: 2px; height: 120px; border-bottom: 1px solid var(--line); }
+.stat-chart.dense { gap: 0; }
+.stat-col { flex: 1 1 0; min-width: 0; display: flex; align-items: flex-end; }
+.stat-col:hover, .stat-col:focus-visible { background: var(--surface-2); outline: none; }
+.stat-bar { display: block; width: 100%; background: var(--accent-fill); border-radius: 2px 2px 0 0; }
+.stat-axis { display: flex; justify-content: space-between; font-size: 12px; margin-top: 4px; }
+.stat-readout { margin: 6px 0 0; font-size: 13px; min-height: 1.4em; }
+.stat-table { border-collapse: collapse; width: 100%; max-width: 640px; margin-bottom: 20px; }
+.stat-table th, .stat-table td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+.stat-table .num { text-align: right; font-variant-numeric: tabular-nums; width: 9em; white-space: nowrap; }
