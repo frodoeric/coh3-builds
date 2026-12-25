@@ -384,7 +384,12 @@ de cada script na página para o navegador nunca usar uma cópia velha.
 ## Hospedagem
 
 O site roda num serviço que escala a zero, com Firestore, atrás de um Cloudflare Worker que serve o domínio. O CI/CD e a
-configuração de infraestrutura ficam num repositório **privado** à parte: este repositório tem só o código.
+configuração de infraestrutura ficam num repositório **privado** à parte: este repositório tem só o código e um workflow de testes
+(`.github/workflows/tests.yml`, pedido do dono em 25/12/2026): a cada pull request roda `dotnet test` (Windows) e os testes
+do Firestore com o emulador (Linux; falha se algum for ignorado), **sem segredos** (decisão do dono: nenhum secret neste
+repositório público) e com token só de leitura. **O deploy não dispara com o merge aqui**: o workflow privado roda sob
+demanda (`gh workflow run deploy.yml --repo frodoeric/coh3-builds-deploy`), num push lá, ou uma vez por dia quando a
+`main` daqui mudou; ele roda os mesmos testes antes de publicar.
 
 - **Catálogo em arquivo**: `--export-catalog <arquivo>` grava o catálogo (~100 KB) e, ao lado, `pbgids.json` (nomes dos
   pbgids para importar replays), e sai; com `Site:CatalogFile` o site lê esses arquivos e nunca baixa o `coh3-data`

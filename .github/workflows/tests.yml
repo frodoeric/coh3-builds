@@ -1,0 +1,62 @@
+# Runs the tests on every pull request, so a change is checked before it is merged (the deploy, in a private repository,
+# runs the same tests again before publishing). No secrets and a read-only token: this only builds and tests.
+name: Tests
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+# A new push to the same pull request replaces the run still going.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    # Windows, like the machine the site is developed on.
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+      - run: dotnet test Coh3Builds.sln --nologo
+
+  # The Firestore store tests skip themselves without an emulator, and a Windows runner cannot run the emulator's Linux
+  # container, so they run here, on Linux, against the emulator.
+  test-firestore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      FIRESTORE_EMULATOR_HOST: localhost:8085
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+      - name: Start the Firestore emulator
+        run: |
+          docker run -d --name firestore -p 8085:8085 gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators \
+            gcloud emulators firestore start --host-port=0.0.0.0:8085
+          for i in $(seq 1 60); do
+            if curl --silent --fail "http://${FIRESTORE_EMULATOR_HOST}/" > /dev/null; then echo "Emulator up."; exit 0; fi
+            sleep 2
+          done
+          docker logs firestore
+          echo "The Firestore emulator did not start." >&2
+          exit 1
+      - name: Test the Firestore store
+        run: |
+          dotnet test tests/Coh3Builds.Site.Tests --nologo --filter "FullyQualifiedName~Firestore" \
+            --logger "trx;LogFileName=firestore.trx" --results-directory TestResults
+          # A skipped test passes quietly: fail if any Firestore test skipped (e.g. the emulator variable was lost).
+          SKIPPED=$(grep -o 'notExecuted="[0-9]*"' TestResults/firestore.trx | grep -o '[0-9]*')
+          EXECUTED=$(grep -o 'executed="[0-9]*"' TestResults/firestore.trx | head -1 | grep -o '[0-9]*')
+          echo "Firestore tests executed: $EXECUTED, skipped: $SKIPPED"
+          if [ "${EXECUTED:-0}" -eq 0 ] || [ "${SKIPPED:-0}" -ne 0 ]; then
+            echo "Firestore tests did not run against the emulator." >&2
+            exit 1
+          fi
