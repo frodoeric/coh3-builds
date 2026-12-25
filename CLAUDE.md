@@ -205,6 +205,28 @@ de cada script na página para o navegador nunca usar uma cópia velha.
   guardada no Secret Manager; sem ela, local, é criada uma vez no banco), e cada rede conta no máximo
   `MaxLikesPerNetwork` = 3 por build (429 depois disso). Rate limit de 60 likes/10 min por IP. A lista ordena por likes
   (empate: base, depois mais novo; `?sort=new` = mais novos) e os 3 mais curtidos com ≥ 1 like ganham "★ Top".
+- **Comentários nos builds** (`Comments.cs`, pedido do usuário em 23/12/2026: "nas builds, em baixo consegue deixar uma
+  caixa de comentario"): seção "Comments" no fim da página do build (`commentsSection` no `app.js`), mais nova primeiro, 50
+  por vez ("Show older comments", `?before=<id>`). **Só com conta** (visitante lê e vê "Log in to comment"). Texto puro
+  (`CommentRules.Check`: 1–1000 caracteres, até 30 linhas, quebras de linha guardadas como `\n`, no máximo uma linha em
+  branco seguida, sem caracteres de controle nem os que mudam a direção do texto, U+202A–202E e U+2066–2069; só caracteres
+  invisíveis = vazio), mostrado com `textContent` e `white-space: pre-wrap`. **Teto por build**: `MaxPerBuild` = 500
+  comentários, contando os escondidos (409 "This build has too many comments already." depois disso), porque a lista é
+  pública e lê todos os comentários do build. O autor edita
+  (`editedAt`, "edited") e apaga o seu; o **dono do build** apaga qualquer um do build dele; **moderadores** apagam qualquer
+  um, veem os escondidos e restauram. Apagar é **de vez** (decisão do usuário). **Denúncia**: só logado, uma por conta
+  (só o HMAC da conta, chave dos likes), ninguém denuncia o próprio; `HideAtReports` = 3 denúncias **ainda não vistas**
+  escondem (`reports - cleared >= 3`); "Restore" põe `cleared = reports`, então só denúncias novas de outras contas
+  escondem de novo. **Moderadores** (`CommentModerators`): `Site:CommentModerators`, ou, sem ela, `Site:TournamentUsers`
+  (os admins do Pick and Ban, pedido do usuário: "os mesmos"); o poder é **só sobre comentários**; `/api/account/me`
+  diz `commentModerator`. **API**: `GET|POST /api/builds/{id}/comments`, `PUT|DELETE /api/comments/{id}`,
+  `POST /api/comments/{id}/report|restore`; limites: política `comments` (10 novos por hora por rede) e `writes` para
+  editar/apagar/denunciar/restaurar. O log diz só "Comment removed by a moderator." (nunca quem, de quem ou o texto). Trocar
+  o nickname renomeia os comentários; apagar o build apaga os comentários. **Contagem** "💬 N" nos cartões (`Build.Comments`,
+  só os visíveis): SQLite conta na leitura (`comment_count` no `LikesColumn`; tabelas `comments` e `comment_reports`);
+  Firestore guarda o campo `comments` no build, mudado na mesma transação quando um comentário aparece ou some para todos
+  (coleção `comments/{id}` com `buildId`, `reporters` = hashes; lido inteiro por build e ordenado no código, sem índice
+  composto). Testes no `BuildStoreContract` e em `CommentRulesTests`.
 - **Autoria e contato**: rodapé "Made by frodoeric" com link para o perfil do GitHub e "Contact"; "Partner:
   laddertournament.com.br" (parceiro, pedido do usuário); mais "Unit portraits
   © Relic Entertainment / SEGA". Página `#/contact`: assunto de lista fixa (`suggestion`/`problem`/`other`), mensagem de

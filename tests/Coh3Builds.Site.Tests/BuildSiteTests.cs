@@ -221,6 +221,95 @@ public abstract class BuildStoreContract
         new(title, "tester", "British", null, vs, null, [new BuildStep(25, "unit", "Infantry Section", 2)]);
 
     [SkippableFact]
+    public void Comments_are_listed_newest_first_and_counted_on_the_build()
+    {
+        var store = NewStore();
+        var (build, _) = store.Create(Input(), Now);
+        var ana = store.CreateAccount("ana", "hash", "Ana", null, Now)!;
+        var bia = store.CreateAccount("bia", "hash", "Bia", null, Now)!;
+
+        var first = store.AddComment(build.Id, ana, "Nice opener", Now)!;
+        var second = store.AddComment(build.Id, bia, "Works vs DAK too", Now.AddMinutes(1))!;
+
+        Assert.Null(store.AddComment("missing", ana, "Lost", Now));
+        Assert.Equal(new[] { second.Id, first.Id }, store.Comments(build.Id, includeHidden: false).Select(c => c.Id));
+        var read = store.GetComment(first.Id)!;
+        Assert.Equal((build.Id, ana.Id, "ana", "Ana", "Nice opener", Now, (DateTimeOffset?)null),
+            (read.BuildId, read.AccountId, read.Username, read.Author, read.Text, read.CreatedAt, read.EditedAt));
+        Assert.Equal(2, store.Get(build.Id)!.Comments);
+        Assert.Equal(2, Assert.Single(store.List(null, null, null)).Comments);
+    }
+
+    [SkippableFact]
+    public void Only_the_author_edits_a_comment_and_a_new_nickname_renames_it()
+    {
+        var store = NewStore();
+        var (build, _) = store.Create(Input(), Now);
+        var ana = store.CreateAccount("ana", "hash", "Ana", null, Now)!;
+        var bia = store.CreateAccount("bia", "hash", "Bia", null, Now)!;
+        var comment = store.AddComment(build.Id, ana, "Typo hree", Now)!;
+
+        Assert.False(store.EditComment(comment.Id, bia.Id, "Hijacked", Now.AddMinutes(1)));
+        Assert.False(store.EditComment("missing", ana.Id, "Nothing", Now.AddMinutes(1)));
+        Assert.True(store.EditComment(comment.Id, ana.Id, "Typo here", Now.AddMinutes(2)));
+        store.UpdateProfile(ana.Id, "Ana Renamed", null);
+
+        var edited = store.GetComment(comment.Id)!;
+        Assert.Equal(("Typo here", (DateTimeOffset?)Now.AddMinutes(2), "Ana Renamed"), (edited.Text, edited.EditedAt, edited.Author));
+    }
+
+    [SkippableFact]
+    public void Reports_count_once_per_account_hide_at_three_and_a_moderator_restores()
+    {
+        var store = NewStore();
+        var (build, _) = store.Create(Input(), Now);
+        var author = store.CreateAccount("author", "hash", "Author", null, Now)!;
+        var comment = store.AddComment(build.Id, author, "Rude words", Now)!;
+        var reporters = Enumerable.Range(0, CommentRules.HideAtReports + 1).Select(i => store.CreateAccount($"rep{i}", "hash", $"Rep {i}", null, Now)!).ToList();
+
+        Assert.Equal(CommentReport.Own, store.ReportComment(comment.Id, author.Id));
+        Assert.Equal(CommentReport.NotFound, store.ReportComment("missing", reporters[0].Id));
+        Assert.Equal(CommentReport.Counted, store.ReportComment(comment.Id, reporters[0].Id));
+        Assert.Equal(CommentReport.AlreadyReported, store.ReportComment(comment.Id, reporters[0].Id));
+        for (var i = 1; i < CommentRules.HideAtReports; i++)
+            Assert.Equal(CommentReport.Counted, store.ReportComment(comment.Id, reporters[i].Id));
+
+        Assert.True(store.GetComment(comment.Id)!.Hidden);
+        Assert.Empty(store.Comments(build.Id, includeHidden: false));
+        Assert.True(Assert.Single(store.Comments(build.Id, includeHidden: true)).Hidden);
+        Assert.Equal(0, store.Get(build.Id)!.Comments);
+
+        Assert.True(store.RestoreComment(comment.Id));
+        Assert.Single(store.Comments(build.Id, includeHidden: false));
+        Assert.Equal(1, store.Get(build.Id)!.Comments);
+        // Reports a moderator already looked at no longer count; new ones from others still do.
+        Assert.Equal(CommentReport.Counted, store.ReportComment(comment.Id, reporters[CommentRules.HideAtReports].Id));
+        Assert.False(store.GetComment(comment.Id)!.Hidden);
+        Assert.False(store.RestoreComment("missing"));
+    }
+
+    [SkippableFact]
+    public void Deleting_a_comment_or_its_build_removes_it_for_good()
+    {
+        var store = NewStore();
+        var (build, token) = store.Create(Input(), Now);
+        var ana = store.CreateAccount("ana", "hash", "Ana", null, Now)!;
+        var bia = store.CreateAccount("bia", "hash", "Bia", null, Now)!;
+        var kept = store.AddComment(build.Id, ana, "Kept until the build goes", Now)!;
+        var gone = store.AddComment(build.Id, bia, "Deleted", Now)!;
+        store.ReportComment(gone.Id, ana.Id);
+
+        Assert.True(store.DeleteComment(gone.Id));
+        Assert.False(store.DeleteComment(gone.Id));
+        Assert.Null(store.GetComment(gone.Id));
+        Assert.Equal(1, store.Get(build.Id)!.Comments);
+
+        Assert.Equal(ChangeResult.Done, store.Delete(build.Id, token));
+        Assert.Null(store.GetComment(kept.Id));
+        Assert.Empty(store.Comments(build.Id, includeHidden: true));
+    }
+
+    [SkippableFact]
     public void Only_the_edit_token_changes_or_deletes_a_build()
     {
         var store = NewStore();
@@ -1459,5 +1548,51 @@ public sealed class TournamentAccessTests
         Assert.False(access.IsListed(Named("invited")));
         Assert.True(access.IsListed(Named("frodoeric")));
         Assert.False(access.Allows(Named("someone")));
+    }
+}
+
+public sealed class CommentRulesTests
+{
+    private static Account Named(string username) => new("id-" + username, username, username, null, DateTimeOffset.UnixEpoch);
+
+    [Fact]
+    public void A_comment_is_plain_text_of_1_to_1000_characters_and_30_lines()
+    {
+        Assert.Null(CommentRules.Check("  Good build\r\n\r\n\r\n\r\nthanks\t!\u0007  ", out var clean));
+        Assert.Equal("Good build\n\nthanks !", clean);
+        Assert.Equal("Write something first.", CommentRules.Check(" \n\u0000 ", out _));
+        Assert.Equal("Write something first.", CommentRules.Check(null, out _));
+        Assert.Null(CommentRules.Check(new string('a', CommentRules.MaxLength), out _));
+        Assert.Equal("A comment can have at most 1000 characters.", CommentRules.Check(new string('a', CommentRules.MaxLength + 1), out _));
+        Assert.Equal("A comment can have at most 30 lines.", CommentRules.Check(string.Join("\n", Enumerable.Repeat("a", CommentRules.MaxLines + 1)), out _));
+        Assert.Null(CommentRules.Check("<script>alert(1)</script>", out var tags));
+        Assert.Equal("<script>alert(1)</script>", tags); // kept as written: the page shows it as text, never as HTML
+    }
+
+    [Fact]
+    public void Direction_overrides_are_dropped_and_a_comment_that_shows_nothing_is_empty()
+    {
+        Assert.Null(CommentRules.Check("abc\u202Edef\u2066ghi\u2069", out var clean));
+        Assert.Equal("abcdefghi", clean);
+        Assert.Equal("Write something first.", CommentRules.Check("\u3164\u200D \u202E\u200F", out _));
+        Assert.Null(CommentRules.Check("a\u200Db", out var joined)); // a joiner inside real text stays (emoji, some scripts)
+        Assert.Equal("a\u200Db", joined);
+    }
+
+    [Fact]
+    public void Moderators_come_from_their_own_list_or_else_the_tournament_admins()
+    {
+        Assert.True(new CommentModerators(["frodoeric"]).Allows(Named("FrodoEric")));
+        Assert.False(new CommentModerators(["frodoeric"]).Allows(Named("someone")));
+        Assert.False(new CommentModerators(null).Allows(Named("frodoeric")));
+        Assert.False(new CommentModerators(["frodoeric"]).Allows(null));
+
+        static Microsoft.Extensions.Configuration.IConfiguration Config(Dictionary<string, string?> values) =>
+            new Microsoft.Extensions.Configuration.ConfigurationBuilder().AddInMemoryCollection(values).Build();
+        var fallback = CommentModerators.FromConfig(Config(new() { ["Site:TournamentUsers:0"] = "admin" }));
+        Assert.True(fallback.Allows(Named("admin")));
+        var own = CommentModerators.FromConfig(Config(new() { ["Site:TournamentUsers:0"] = "admin", ["Site:CommentModerators:0"] = "mod" }));
+        Assert.True(own.Allows(Named("mod")));
+        Assert.False(own.Allows(Named("admin")));
     }
 }

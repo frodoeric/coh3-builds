@@ -40,11 +40,12 @@ public sealed record BuildInput(
 /// <param name="OwnerUsername">The account that published it (its profile is #/u/&lt;username&gt;); null for base builds and
 /// for builds published before accounts existed, which only their edit token changes.</param>
 /// <param name="OwnerId">That account's id: only the server compares it, it never goes to the page.</param>
+/// <param name="Comments">How many comments everyone sees under it (hidden ones not counted).</param>
 public sealed record Build(
     string Id, string Title, string Author, string Faction, string? Battlegroup, string? VsFaction, string? Notes,
     IReadOnlyList<BuildStep> Steps, bool IsBase, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, int Likes = 0, BuildLoop? Loop = null,
     string? OwnerUsername = null, [property: System.Text.Json.Serialization.JsonIgnore] string? OwnerId = null,
-    string? Mode = null, string? Patch = null, string? Source = null, int Uses = 0, string? Map = null, int Views = 0);
+    string? Mode = null, string? Patch = null, string? Source = null, int Uses = 0, string? Map = null, int Views = 0, int Comments = 0);
 
 /// <summary>
 /// Checks a build before it is saved: sizes, factions, and that every unit, building and upgrade

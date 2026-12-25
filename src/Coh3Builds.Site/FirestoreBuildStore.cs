@@ -30,6 +30,7 @@ public sealed partial class FirestoreBuildStore : IBuildStore
     private readonly CollectionReference _sessions;
     private readonly CollectionReference _emails;
     private readonly CollectionReference _tokens;
+    private readonly CollectionReference _comments;
     private readonly byte[] _likeKey;
 
     /// <param name="collectionPrefix">Put before the collection name, so tests can use their own collection.</param>
@@ -46,6 +47,8 @@ public sealed partial class FirestoreBuildStore : IBuildStore
         // emails/{lowercase email} → account id, which keeps emails unique; tokens/{token hash} (one-time email links).
         _emails = db.Collection(collectionPrefix + "emails");
         _tokens = db.Collection(collectionPrefix + "tokens");
+        // comments/{id}, with the build's id in a field (FirestoreBuildStore.Comments.cs).
+        _comments = db.Collection(collectionPrefix + "comments");
         _likeKey = likeKey;
     }
 
@@ -240,6 +243,14 @@ public sealed partial class FirestoreBuildStore : IBuildStore
             var batch = _db.StartBatch();
             foreach (var build in chunk)
                 batch.Update(build.Reference, "author", nickname);
+            Wait(batch.CommitAsync());
+        }
+        // And so do the account's comments.
+        foreach (var chunk in Wait(_comments.WhereEqualTo("accountId", accountId).GetSnapshotAsync()).Documents.Chunk(500))
+        {
+            var batch = _db.StartBatch();
+            foreach (var comment in chunk)
+                batch.Update(comment.Reference, "author", nickname);
             Wait(batch.CommitAsync());
         }
     }
@@ -484,6 +495,7 @@ public sealed partial class FirestoreBuildStore : IBuildStore
         fields["likes"] = 0;
         fields["uses"] = 0;
         fields["views"] = 0;
+        fields["comments"] = 0;
         fields["createdAt"] = Timestamp.FromDateTimeOffset(now);
         Wait(_builds.Document(id).CreateAsync(fields));
         return (Get(id)!, token);
@@ -531,10 +543,11 @@ public sealed partial class FirestoreBuildStore : IBuildStore
             return ChangeResult.NotFound;
         if (!MayChange(doc, token, accountId))
             return ChangeResult.Forbidden;
-        // The build first (a like after this finds no build), then its likes and uses, 500 per batch (the batch limit).
+        // The build first (a like after this finds no build), then its likes, uses and comments, 500 per batch (the batch limit).
         Wait(doc.Reference.DeleteAsync());
         var likes = Wait(doc.Reference.Collection("likes").GetSnapshotAsync()).Documents
-            .Concat(Wait(doc.Reference.Collection("uses").GetSnapshotAsync()).Documents);
+            .Concat(Wait(doc.Reference.Collection("uses").GetSnapshotAsync()).Documents)
+            .Concat(Wait(_comments.WhereEqualTo("buildId", id).GetSnapshotAsync()).Documents);
         foreach (var chunk in likes.Chunk(500))
         {
             var batch = _db.StartBatch();
@@ -683,5 +696,6 @@ public sealed partial class FirestoreBuildStore : IBuildStore
         Source: Str(doc, "source"),
         Map: Str(doc, "map"),
         Uses: (int)Num(doc, "uses"),
-        Views: (int)Num(doc, "views"));
+        Views: (int)Num(doc, "views"),
+        Comments: (int)Num(doc, "comments"));
 }

@@ -380,3 +380,24 @@ h1 + .tags { margin: 4px 0 6px; }
 .draft-bans { margin: 6px 0 0; padding-left: 18px; font-size: 14px; }
 .draft-actions { margin-top: 16px; }
 .draft-summary { width: 100%; margin-top: 10px; font: 13px/1.4 var(--font-mono); }
+
+/* Comments under a build */
+.comments-section { margin-top: 28px; max-width: 760px; }
+.comments-section [hidden] { display: none; } /* .btn sets display, which would show a hidden button */
+.comments-section h2 { margin-bottom: 10px; }
+.comment-form { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+.comment-form textarea { width: 100%; min-height: 72px; resize: vertical; }
+.comment-form .row { align-items: center; }
+.comments { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.comment { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; }
+.comment.hidden-comment { border-style: dashed; opacity: .8; }
+.comment-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; }
+.comment-author { font-weight: 700; }
+.comment-text { margin: 6px 0 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.comment-actions { display: flex; gap: 12px; }
+.comment-actions:empty { display: none; }
+.link-btn { background: none; border: none; padding: 0; cursor: pointer; color: var(--accent); font-size: 13px; }
+.link-btn:hover { text-decoration: underline; }
+.link-btn.danger { color: var(--danger); }
+.link-btn:disabled { color: var(--muted); cursor: default; text-decoration: none; }
+.hidden-tag { margin-left: 6px; }
