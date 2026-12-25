@@ -426,6 +426,11 @@ const viewsText = build => build.views > 0
       ` · 👁 ${tn(build.views, '{n} view', '{n} views')}`)
   : null;
 
+/** "💬 3": how many comments everyone sees under it; nothing at 0. */
+const commentsText = build => build.comments > 0
+  ? h('span', { class: 'uses', title: tn(build.comments, '{n} comment', '{n} comments') }, ` · 💬 ${build.comments}`)
+  : null;
+
 /** Small chips with what a build is for (mode, faction, battlegroup, opponent), so the title only names the strategy. */
 function buildTags(build) {
   return h('div', { class: 'tags' },
@@ -593,7 +598,7 @@ function card(build, isTop = false) {
       isTop ? h('span', { class: 'badge-top' }, t('★ Top')) : null,
       h('span', { class: 'likes' + (build.likes > 0 ? ' some' : ''), title: tn(build.likes, '{n} like', '{n} likes') }, `♥ ${build.likes}`)),
     buildTags(build),
-    h('div', { class: 'meta' }, byline(build), usesText(build), viewsText(build)),
+    h('div', { class: 'meta' }, byline(build), usesText(build), viewsText(build), commentsText(build)),
     incompleteWarning(unknownSteps(build).size),
     h('div', { class: 'strip' }, build.steps.slice(0, 12).map(s => {
       const icon = iconFor(s, build.faction, true);
@@ -951,8 +956,150 @@ async function buildPage(id) {
     h('div', { class: 'build-layout' }, h('div', {}, h('h2', {}, t('Steps (one line per unit)')),
       h('p', { class: 'muted small' }, t('While the alarm runs, click the step you are on to move the timer there.')),
       incompleteWarning(unknownSteps(build).size), stepsEl,
-      loopNote), player));
+      loopNote), player),
+    commentsSection(build));
   setupAlarm();
+}
+
+// ---------- comments under a build ----------
+// Anyone reads them; an account writes (the server checks everything again). The text goes in as text, never as HTML, and
+// keeps its line breaks (white-space: pre-wrap). The author edits or deletes theirs; the build's author and a moderator
+// delete any; a moderator also sees the ones hidden by reports and can restore them.
+const MAX_COMMENT = 1000;
+
+function commentsSection(build) {
+  const list = h('ol', { class: 'comments' });
+  const countEl = h('span', { class: 'muted' });
+  const moreBtn = h('button', { class: 'btn', hidden: true, onclick: () => load(true) }, t('Show older comments'));
+  const status = h('p', { class: 'muted small' }, t('Loading…'));
+  let shown = []; // the comments on the page, newest first
+  let total = 0;
+
+  const showCount = () => { countEl.textContent = total > 0 ? ` (${total})` : ''; };
+  const dateText = iso => new Date(iso).toLocaleString(document.documentElement.lang, { dateStyle: 'medium', timeStyle: 'short' });
+
+  async function load(older = false) {
+    moreBtn.disabled = true;
+    try {
+      const last = older ? shown[shown.length - 1]?.id : null;
+      const result = await api(`/api/builds/${build.id}/comments${last ? `?before=${encodeURIComponent(last)}` : ''}`);
+      const known = new Set(shown.map(c => c.id));
+      shown = older ? [...shown, ...result.comments.filter(c => !known.has(c.id))] : result.comments;
+      total = result.total;
+      moreBtn.hidden = !result.more;
+      status.textContent = shown.length ? '' : t('No comments yet. Be the first.');
+      list.replaceChildren(...shown.map(row));
+      showCount();
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      moreBtn.disabled = false;
+    }
+  }
+
+  // A textarea with a "123 / 1000" counter, for a new comment and for an edit.
+  function editor(text, onSave, onCancel, saveLabel) {
+    const box = h('textarea', { rows: 3, maxlength: MAX_COMMENT, 'aria-label': t('Your comment'), placeholder: t('Write a comment…') });
+    box.value = text;
+    const counter = h('span', { class: 'muted small' });
+    const error = h('p', { class: 'error small', hidden: true });
+    const save = h('button', { class: 'btn primary', type: 'submit' }, saveLabel);
+    const showCounter = () => { counter.textContent = `${box.value.length} / ${MAX_COMMENT}`; save.disabled = box.value.trim() === ''; };
+    box.addEventListener('input', showCounter);
+    showCounter();
+    const form = h('form', { class: 'comment-form', onsubmit: async e => {
+      e.preventDefault();
+      save.disabled = true;
+      error.hidden = true;
+      try {
+        await onSave(box.value);
+      } catch (err) {
+        error.textContent = err.message;
+        error.hidden = false;
+        if (err.status === 401) location.hash = `#/login?next=${encodeURIComponent(location.hash)}`;
+      } finally {
+        showCounter();
+      }
+    } }, box, error,
+      h('div', { class: 'row' }, save, onCancel ? h('button', { class: 'btn', type: 'button', onclick: onCancel }, t('Cancel')) : null,
+        h('span', { class: 'spacer' }), counter));
+    return { form, box };
+  }
+
+  function replace(comment) {
+    shown = shown.map(c => c.id === comment.id ? comment : c);
+    list.replaceChildren(...shown.map(row));
+  }
+
+  function row(c) {
+    const text = h('p', { class: 'comment-text' }, c.text);
+    const body = h('div', { class: 'comment-body' }, text);
+    const act = (label, onclick, cls = '') => h('button', { class: 'link-btn' + (cls ? ' ' + cls : ''), type: 'button', onclick }, label);
+    const actions = h('div', { class: 'comment-actions' },
+      c.mine ? act(t('Edit'), () => {
+        const { form, box } = editor(c.text, async value => {
+          replace((await api(`/api/comments/${c.id}`, { method: 'PUT', body: JSON.stringify({ text: value }) })).comment);
+        }, () => body.replaceChildren(text), t('Save'));
+        body.replaceChildren(form);
+        box.focus();
+      }) : null,
+      c.canDelete ? act(t('Delete'), async () => {
+        if (!confirm(c.mine ? t('Delete your comment? This cannot be undone.') : t('Delete this comment for everyone? This cannot be undone.'))) return;
+        try {
+          await api(`/api/comments/${c.id}`, { method: 'DELETE' });
+          shown = shown.filter(x => x.id !== c.id);
+          if (!c.hidden) total = Math.max(0, total - 1);
+          list.replaceChildren(...shown.map(row));
+          status.textContent = shown.length ? '' : t('No comments yet. Be the first.');
+          showCount();
+        } catch (error) { alert(error.message); }
+      }, 'danger') : null,
+      me && !c.mine && !c.hidden ? act(t('Report'), async e => {
+        if (!confirm(t('Report this comment as spam or offensive? After a few reports it is hidden.'))) return;
+        try {
+          await api(`/api/comments/${c.id}/report`, { method: 'POST' });
+          e.target.textContent = t('Reported');
+          e.target.disabled = true;
+        } catch (error) { alert(error.message); }
+      }) : null,
+      c.hidden ? act(t('Restore'), async () => {
+        try {
+          await api(`/api/comments/${c.id}/restore`, { method: 'POST' });
+          replace({ ...c, hidden: undefined, reports: undefined });
+          total += 1;
+          showCount();
+        } catch (error) { alert(error.message); }
+      }) : null);
+    return h('li', { class: 'comment' + (c.hidden ? ' hidden-comment' : '') },
+      h('div', { class: 'comment-head' },
+        h('a', { href: `#/u/${encodeURIComponent(c.username)}`, class: 'comment-author' }, c.author),
+        h('span', { class: 'muted small', title: c.editedAt ? t('Edited {date}', { date: dateText(c.editedAt) }) : null },
+          ' · ', dateText(c.createdAt), c.editedAt ? ` · ${t('edited')}` : ''),
+        c.hidden ? h('span', { class: 'tag hidden-tag', title: t('Only moderators see it') },
+          t('Hidden by reports ({n})', { n: c.reports ?? 0 })) : null),
+      body, actions);
+  }
+
+  let compose = null;
+  if (me) {
+    compose = editor('', async value => {
+      const { comment } = await api(`/api/builds/${build.id}/comments`, { method: 'POST', body: JSON.stringify({ text: value }) });
+      shown = [comment, ...shown];
+      total += 1;
+      list.replaceChildren(...shown.map(row));
+      status.textContent = '';
+      showCount();
+      compose.box.value = '';
+      compose.box.dispatchEvent(new Event('input'));
+    }, null, t('Post comment'));
+  }
+
+  load();
+  return h('section', { class: 'comments-section', id: 'comments' },
+    h('h2', {}, t('Comments'), countEl),
+    compose ? compose.form
+      : h('p', { class: 'muted' }, h('a', { href: `#/login?next=${encodeURIComponent(location.hash)}` }, t('Log in to comment')), '.'),
+    status, list, moreBtn);
 }
 
 async function editorPage({ id, from }) {

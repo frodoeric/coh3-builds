@@ -116,6 +116,9 @@ builder.Services.AddRateLimiter(options =>
     // Replay imports: reading a replay takes a second of CPU and some memory, so a few an hour per network.
     options.AddPolicy("imports", context => RateLimitPartition.GetFixedWindowLimiter(Network(context),
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromHours(1) }));
+    // New comments: a person writes a few; a flood gets cut after 10 an hour per network.
+    options.AddPolicy("comments", context => RateLimitPartition.GetSlidingWindowLimiter(Network(context),
+        _ => new SlidingWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromHours(1), SegmentsPerWindow = 6 }));
     // New accounts: a few a day per network (in memory; one person needs one).
     options.AddPolicy("register", context => RateLimitPartition.GetSlidingWindowLimiter(Network(context),
         _ => new SlidingWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromDays(1), SegmentsPerWindow = 24 }));
@@ -257,6 +260,8 @@ app.MapDelete("/api/builds/{id}", (string id, HttpContext context) =>
 // The script is outside wwwroot: anyone else gets a 404, as if it did not exist. Not a .js address and never cached (private,
 // no-store), so no edge cache can hand one account's answer to another visitor.
 var tournamentAccess = TournamentAccess.FromConfig(app.Configuration, app.Environment.ContentRootPath);
+// Who may remove any comment and restore hidden ones (and nothing else): Site:CommentModerators, else Site:TournamentUsers.
+var commentModerators = CommentModerators.FromConfig(app.Configuration);
 app.MapGet("/api/private/tournament", (HttpContext context) =>
 {
     context.Response.Headers.CacheControl = "private, no-store";
@@ -608,6 +613,95 @@ app.MapPost("/api/builds/{id}/view", (string id, HttpRequest request) =>
     return result == UseResult.NotFound ? Results.NotFound() : Results.Ok(new { views, counted = result == UseResult.Counted });
 }).RequireRateLimiting("views");
 
+// ---------- comments under a build (Comments.cs) ----------
+// Anyone reads them; an account writes, edits its own and reports others' (once each). The comment's author, the build's
+// owner and a moderator delete one; a moderator also sees the ones hidden by reports and can restore them. The text never
+// goes to the log.
+const int commentsPage = 50;
+app.MapGet("/api/builds/{id}/comments", (string id, string? before, HttpContext context) =>
+{
+    if (store.Get(id) is not { } build)
+        return Results.NotFound();
+    var me = Me(context);
+    var moderator = commentModerators.Allows(me);
+    var all = store.Comments(id, includeHidden: moderator);
+    // "Load more": the ones after the last comment the page already has.
+    var start = before is null ? 0 : all.ToList().FindIndex(c => c.Id == before) + 1;
+    var page = all.Skip(start).Take(commentsPage).ToList();
+    return Results.Ok(new
+    {
+        comments = page.Select(c => CommentView(c, build, me, moderator)),
+        more = start + page.Count < all.Count,
+        total = all.Count(c => !c.Hidden),
+        moderator,
+    });
+});
+
+app.MapPost("/api/builds/{id}/comments", (string id, CommentInput input, HttpContext context) =>
+{
+    if (Me(context) is not { } me)
+        return NeedLogin();
+    if (CommentRules.Check(input.Text, out var text) is { } error)
+        return Results.BadRequest(new { errors = new[] { error } });
+    if (store.Get(id) is not { } build || store.AddComment(id, me, text, DateTimeOffset.UtcNow) is not { } comment)
+        return Results.NotFound();
+    return Results.Ok(new { comment = CommentView(comment, build, me, commentModerators.Allows(me)) });
+}).RequireRateLimiting("comments");
+
+app.MapPut("/api/comments/{id}", (string id, CommentInput input, HttpContext context) =>
+{
+    if (Me(context) is not { } me)
+        return NeedLogin();
+    if (store.GetComment(id) is not { } comment)
+        return Results.NotFound();
+    if (comment.AccountId != me.Id)
+        return Results.Json(new { errors = new[] { "Only its author can change this comment." } }, statusCode: StatusCodes.Status403Forbidden);
+    if (CommentRules.Check(input.Text, out var text) is { } error)
+        return Results.BadRequest(new { errors = new[] { error } });
+    if (!store.EditComment(id, me.Id, text, DateTimeOffset.UtcNow) || store.GetComment(id) is not { } edited)
+        return Results.NotFound();
+    return Results.Ok(new { comment = CommentView(edited, store.Get(edited.BuildId), me, commentModerators.Allows(me)) });
+}).RequireRateLimiting("writes");
+
+app.MapDelete("/api/comments/{id}", (string id, HttpContext context) =>
+{
+    if (Me(context) is not { } me)
+        return NeedLogin();
+    if (store.GetComment(id) is not { } comment)
+        return Results.NotFound();
+    var build = store.Get(comment.BuildId);
+    var moderator = commentModerators.Allows(me);
+    if (!MayDeleteComment(comment, build, me, moderator))
+        return Results.Json(new { errors = new[] { "Only its author, the build's author or a moderator can delete this comment." } },
+            statusCode: StatusCodes.Status403Forbidden);
+    if (!store.DeleteComment(id))
+        return Results.NotFound();
+    if (comment.AccountId != me.Id && build?.OwnerId != me.Id)
+        app.Logger.LogInformation("Comment removed by a moderator."); // never which, whose or what it said
+    return Results.NoContent();
+}).RequireRateLimiting("writes");
+
+app.MapPost("/api/comments/{id}/report", (string id, HttpContext context) =>
+{
+    if (Me(context) is not { } me)
+        return NeedLogin();
+    return store.ReportComment(id, me.Id) switch
+    {
+        CommentReport.NotFound => Results.NotFound(),
+        CommentReport.Own => Results.BadRequest(new { errors = new[] { "You cannot report your own comment." } }),
+        _ => Results.NoContent(),
+    };
+}).RequireRateLimiting("writes");
+
+app.MapPost("/api/comments/{id}/restore", (string id, HttpContext context) =>
+{
+    if (Me(context) is not { } me)
+        return NeedLogin();
+    if (!commentModerators.Allows(me))
+        return Results.Json(new { errors = new[] { "Only a moderator can do this." } }, statusCode: StatusCodes.Status403Forbidden);
+    return store.RestoreComment(id) ? Results.NoContent() : Results.NotFound();
+}).RequireRateLimiting("writes");
+
 // Optional server modules built outside this repository (Private/extensions, copied in at deploy); none here by default.
 SiteExtensions.Load(Path.Combine(app.Environment.ContentRootPath, "Private", "extensions"),
     new SiteExtensionHost(app, app.Services.GetRequiredService<IDocumentStore>(), store, Me, tournamentAccess));
@@ -641,13 +735,27 @@ static string DefaultReplayCli(string contentRoot)
     return beside;
 }
 
+static bool MayDeleteComment(BuildComment comment, Build? build, Account me, bool moderator) =>
+    moderator || comment.AccountId == me.Id || (build?.OwnerId is { } owner && owner == me.Id);
+
+// What the page sees of a comment: never the account id. `hidden` and `reports` only for a moderator.
+static object CommentView(BuildComment c, Build? build, Account? me, bool moderator) => new
+{
+    c.Id, c.Author, c.Username, c.Text, c.CreatedAt, c.EditedAt,
+    Mine = me is not null && c.AccountId == me.Id,
+    CanDelete = me is not null && MayDeleteComment(c, build, me, moderator),
+    Hidden = moderator && c.Hidden ? true : (bool?)null,
+    Reports = moderator && c.Reports > c.Cleared ? c.Reports - c.Cleared : (int?)null,
+};
+
 static IResult NeedLogin() =>
     Results.Json(new { errors = new[] { "Log in to do this." } }, statusCode: StatusCodes.Status401Unauthorized);
 
 // What the page sees of the logged-in account (never the password hash or the session). Only here is the email shown.
-// `tournament`: whether this account sees the tournament draft (Site:TournamentUsers).
+// `tournament`: whether this account sees the tournament draft (Site:TournamentUsers). `commentModerator`: whether it
+// may remove any comment (CommentModerators).
 object AccountView(Account a) => new { a.Username, a.Nickname, a.ProfileId, a.Coh3StatsUrl, a.CreatedAt, a.Email, a.EmailVerified,
-    Tournament = tournamentAccess.Allows(a) };
+    Tournament = tournamentAccess.Allows(a), CommentModerator = commentModerators.Allows(a) };
 
 // What anyone sees on a profile (never the email).
 static object PublicView(Account a) => new { a.Username, a.Nickname, a.ProfileId, a.Coh3StatsUrl };

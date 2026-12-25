@@ -94,6 +94,22 @@ public interface IBuildStore
     void SaveContact(ContactMessage message);
     /// <summary>The contact messages, newest first, for the site owner.</summary>
     IReadOnlyList<ContactMessage> ListContacts();
+
+    // ---- comments (see Comments.cs; who may do what is checked by the caller) ----
+    /// <summary>A new comment under the build, by the account (its nickname as the author); null when the build does not exist.</summary>
+    BuildComment? AddComment(string buildId, Account author, string text, DateTimeOffset now);
+    BuildComment? GetComment(string id);
+    /// <summary>The build's comments, newest first, at most <see cref="CommentRules.MaxPerBuild"/>; the hidden ones only
+    /// with <paramref name="includeHidden"/> (for a moderator).</summary>
+    IReadOnlyList<BuildComment> Comments(string buildId, bool includeHidden);
+    /// <summary>Changes the text; false when the comment does not exist or is not the account's.</summary>
+    bool EditComment(string id, string accountId, string text, DateTimeOffset now);
+    /// <summary>Deletes the comment for good (its reports with it); false when it does not exist.</summary>
+    bool DeleteComment(string id);
+    /// <summary>Counts a report, once per account (only a keyed hash of it is kept); an author cannot report their own.</summary>
+    CommentReport ReportComment(string id, string reporterAccountId);
+    /// <summary>A moderator looked at the reports: they no longer hide it (new reports from others still can).</summary>
+    bool RestoreComment(string id);
 }
 
 /// <summary>Pieces both stores share: ids, edit tokens and the keyed hashes behind likes.</summary>
@@ -133,11 +149,13 @@ internal static class StoreKeys
 /// (hashed address) counts at most <see cref="MaxLikesPerNetwork"/> per build, so clearing the browser
 /// does not buy more likes. The key comes from <c>Site:LikeKey</c> when set, else it is made once per database.
 /// </summary>
-public sealed class BuildStore : IBuildStore
+public sealed partial class BuildStore : IBuildStore
 {
     public const int HideAtReports = 3;
     public const int MaxLikesPerNetwork = 3;
-    private const string LikesColumn = "(SELECT COUNT(*) FROM likes WHERE likes.build_id = builds.id) AS likes";
+    // The likes and the comments everyone sees (see CommentRules.IsHidden), counted with each build read.
+    private const string LikesColumn = "(SELECT COUNT(*) FROM likes WHERE likes.build_id = builds.id) AS likes, " +
+        "(SELECT COUNT(*) FROM comments WHERE comments.build_id = builds.id AND comments.reports - comments.cleared < 3) AS comment_count";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly string _connectionString;
     private readonly byte[] _likeKey;
@@ -229,6 +247,7 @@ public sealed class BuildStore : IBuildStore
             CREATE INDEX IF NOT EXISTS builds_created ON builds (created_at, creator_network);
             CREATE INDEX IF NOT EXISTS builds_owner ON builds (owner_id);
             """);
+        CreateCommentTables(connection);
         _likeKey = likeKey ?? LikeKey(connection);
     }
 
@@ -380,6 +399,7 @@ public sealed class BuildStore : IBuildStore
         command.CommandText = """
             UPDATE accounts SET nickname = $nickname, profile_id = $profile WHERE id = $id;
             UPDATE builds SET author = $nickname WHERE owner_id = $id;
+            UPDATE comments SET author = $nickname WHERE account_id = $id;
             """;
         command.Parameters.AddWithValue("$id", accountId);
         command.Parameters.AddWithValue("$nickname", nickname);
@@ -782,6 +802,8 @@ public sealed class BuildStore : IBuildStore
         using var command = connection.CreateCommand();
         command.CommandText = """
             DELETE FROM likes WHERE build_id = $id; DELETE FROM saved WHERE build_id = $id; DELETE FROM uses_seen WHERE build_id = $id;
+            DELETE FROM comment_reports WHERE comment_id IN (SELECT id FROM comments WHERE build_id = $id);
+            DELETE FROM comments WHERE build_id = $id;
             DELETE FROM builds WHERE id = $id
             """;
         command.Parameters.AddWithValue("$id", id);
@@ -875,7 +897,8 @@ public sealed class BuildStore : IBuildStore
                 Source: Nullable("source"),
                 Map: Nullable("map"),
                 Uses: (int)(long)reader["uses"],
-                Views: (int)(long)reader["views"]));
+                Views: (int)(long)reader["views"],
+                Comments: (int)(long)reader["comment_count"]));
         }
         return builds;
     }
