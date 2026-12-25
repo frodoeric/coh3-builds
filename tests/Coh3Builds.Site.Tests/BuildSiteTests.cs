@@ -503,6 +503,40 @@ public abstract class BuildStoreContract
     }
 
     [SkippableFact]
+    public void Starts_and_views_are_kept_per_day_and_build()
+    {
+        var store = NewStore();
+        var (build, _) = store.Create(Input(), Now);
+        var (other, otherToken) = store.Create(Input("Other"), Now);
+        var nextDay = Now.AddDays(1);
+
+        store.Use(build.Id, "visitor-aaaaaaaaaaaa", Now);
+        store.Use(build.Id, "visitor-aaaaaaaaaaaa", Now.AddHours(1)); // already counted: not a second one
+        store.Use(build.Id, "visitor-bbbbbbbbbbbb", Now);
+        store.View(build.Id, "visitor-aaaaaaaaaaaa", Now);
+        store.View(other.Id, "visitor-aaaaaaaaaaaa", Now);
+        store.View(build.Id, "visitor-aaaaaaaaaaaa", nextDay);
+        store.Use("missing", "visitor-aaaaaaaaaaaa", Now);
+
+        var expected = new[]
+        {
+            new DailyCount("2026-11-19", build.Id, 2, 1), new DailyCount("2026-11-19", other.Id, 0, 1),
+            new DailyCount("2026-11-20", build.Id, 0, 1),
+        }.OrderBy(c => c.Day, StringComparer.Ordinal).ThenBy(c => c.BuildId, StringComparer.Ordinal);
+        Assert.Equal(expected, store.DailyCounts("2026-11-19", "2026-11-20"));
+        Assert.Equal(new DailyCount("2026-11-20", build.Id, 0, 1), Assert.Single(store.DailyCounts("2026-11-20", "2026-12-31")));
+        Assert.Empty(store.DailyCounts("2026-11-01", "2026-11-18"));
+
+        // The report lists every day of the period, and a deleted build keeps its numbers without a title.
+        Assert.Equal(ChangeResult.Done, store.Delete(other.Id, otherToken));
+        var report = SiteStats.Report(store, 3, nextDay);
+        Assert.Equal(("2026-11-18", "2026-11-20", 2, 3), (report.From, report.To, report.Uses, report.Views));
+        Assert.Equal(new[] { new StatsDay("2026-11-18", 0, 0), new StatsDay("2026-11-19", 2, 2), new StatsDay("2026-11-20", 0, 1) }, report.Days);
+        Assert.Equal(new[] { new StatsBuild(build.Id, "Mortar opener", 2, 2), new StatsBuild(other.Id, null, 0, 1) }, report.Builds);
+        Assert.Equal(SiteStats.MaxDays, SiteStats.Report(store, 100000, nextDay).Days.Count);
+    }
+
+    [SkippableFact]
     public void Most_used_sorts_by_starts_then_likes()
     {
         var store = NewStore();

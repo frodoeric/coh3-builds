@@ -478,5 +478,17 @@
   "Only its author, the build's author or a moderator can delete this comment.": "Solo su autor, el autor del build o un moderador puede borrar este comentario.",
   "You cannot report your own comment.": "No puedes denunciar tu propio comentario.",
   "Only a moderator can do this.": "Solo un moderador puede hacer esto.",
-  "This build has too many comments already.": "Este build ya tiene demasiados comentarios."
+  "This build has too many comments already.": "Este build ya tiene demasiados comentarios.",
+  "Statistics": "Estadísticas",
+  "Usage statistics": "Estadísticas de uso",
+  "Each visitor counts once per build and day (UTC). Daily counts began when this page was added: earlier days show zero.": "Cada visitante cuenta una vez por build y por día (UTC). El conteo diario empezó cuando se creó esta página: los días anteriores aparecen en cero.",
+  "Last {n} days": "Últimos {n} días",
+  "Alarm starts": "Alarmas iniciadas",
+  "Page views": "Visualizaciones",
+  "Most in a day: {n}": "Máximo en un día: {n}",
+  "Nothing counted in this period yet.": "Aún no hay nada contado en este período.",
+  "Per build": "Por build",
+  "Per day": "Por día",
+  "Day": "Día",
+  "(deleted build)": "(build eliminado)"
 }

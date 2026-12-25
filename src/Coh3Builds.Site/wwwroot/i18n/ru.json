@@ -478,5 +478,17 @@
   "Only its author, the build's author or a moderator can delete this comment.": "Удалить этот комментарий может только его автор, автор билда или модератор.",
   "You cannot report your own comment.": "Нельзя пожаловаться на свой комментарий.",
   "Only a moderator can do this.": "Это может сделать только модератор.",
-  "This build has too many comments already.": "У этого билда уже слишком много комментариев."
+  "This build has too many comments already.": "У этого билда уже слишком много комментариев.",
+  "Statistics": "Статистика",
+  "Usage statistics": "Статистика использования",
+  "Each visitor counts once per build and day (UTC). Daily counts began when this page was added: earlier days show zero.": "Каждый посетитель считается один раз на билд в день (UTC). Подсчёт по дням начался с появлением этой страницы: более ранние дни показывают ноль.",
+  "Last {n} days": "Последние {n} дн.",
+  "Alarm starts": "Запуски будильника",
+  "Page views": "Просмотры",
+  "Most in a day: {n}": "Максимум за день: {n}",
+  "Nothing counted in this period yet.": "За этот период пока ничего не посчитано.",
+  "Per build": "По билдам",
+  "Per day": "По дням",
+  "Day": "День",
+  "(deleted build)": "(удалённый билд)"
 }

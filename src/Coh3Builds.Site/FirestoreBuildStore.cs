@@ -31,6 +31,7 @@ public sealed partial class FirestoreBuildStore : IBuildStore
     private readonly CollectionReference _emails;
     private readonly CollectionReference _tokens;
     private readonly CollectionReference _comments;
+    private readonly CollectionReference _stats;
     private readonly byte[] _likeKey;
 
     /// <param name="collectionPrefix">Put before the collection name, so tests can use their own collection.</param>
@@ -49,6 +50,8 @@ public sealed partial class FirestoreBuildStore : IBuildStore
         _tokens = db.Collection(collectionPrefix + "tokens");
         // comments/{id}, with the build's id in a field (FirestoreBuildStore.Comments.cs).
         _comments = db.Collection(collectionPrefix + "comments");
+        // stats/{UTC day}: { uses: { buildId: n }, views: { buildId: n } }, for the admins' statistics page.
+        _stats = db.Collection(collectionPrefix + "stats");
         _likeKey = likeKey;
     }
 
@@ -444,8 +447,30 @@ public sealed partial class FirestoreBuildStore : IBuildStore
                 ["expiresAt"] = Timestamp.FromDateTime(now.UtcDateTime.Date.AddDays(2)),
             });
             transaction.Update(build, field, FieldValue.Increment(1));
+            transaction.Set(_stats.Document(day), new Dictionary<string, object>
+            {
+                [field] = new Dictionary<string, object> { [id] = FieldValue.Increment(1) },
+            }, SetOptions.MergeAll);
             return (UseResult.Counted, count + 1);
         }));
+    }
+
+    public IReadOnlyList<DailyCount> DailyCounts(string fromDay, string toDay)
+    {
+        var days = Wait(_stats.WhereGreaterThanOrEqualTo(FieldPath.DocumentId, _stats.Document(fromDay))
+            .WhereLessThanOrEqualTo(FieldPath.DocumentId, _stats.Document(toDay)).GetSnapshotAsync());
+        var counts = new List<DailyCount>();
+        foreach (var doc in days.Documents.OrderBy(d => d.Id, StringComparer.Ordinal))
+        {
+            var uses = Counts(doc, "uses");
+            var views = Counts(doc, "views");
+            foreach (var id in uses.Keys.Union(views.Keys).Order(StringComparer.Ordinal))
+                counts.Add(new DailyCount(doc.Id, id, (int)uses.GetValueOrDefault(id), (int)views.GetValueOrDefault(id)));
+        }
+        return counts;
+
+        static Dictionary<string, long> Counts(DocumentSnapshot doc, string field) =>
+            doc.TryGetValue<Dictionary<string, long>>(field, out var map) && map is not null ? map : [];
     }
 
     public bool Unlike(string id, string visitorId)

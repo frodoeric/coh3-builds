@@ -14,6 +14,9 @@ public enum BuildSort { Top, New, Used }
 
 public enum UseResult { Counted, AlreadyCounted, NotFound }
 
+/// <summary>What one build counted on one UTC day ("2026-12-25"): alarm starts and page views (see Stats.cs).</summary>
+public sealed record DailyCount(string Day, string BuildId, int Uses, int Views);
+
 /// <summary>
 /// Where the shared builds, likes and accounts live: <see cref="BuildStore"/> (one SQLite file, local) or
 /// <see cref="FirestoreBuildStore"/> (Firestore, hosted on Google Cloud Run). Same rules in both.
@@ -94,6 +97,9 @@ public interface IBuildStore
     void SaveContact(ContactMessage message);
     /// <summary>The contact messages, newest first, for the site owner.</summary>
     IReadOnlyList<ContactMessage> ListContacts();
+    /// <summary>What <see cref="Use"/> and <see cref="View"/> counted on each UTC day from <paramref name="fromDay"/> to
+    /// <paramref name="toDay"/> ("yyyy-MM-dd", both included), per build; a deleted build keeps its days.</summary>
+    IReadOnlyList<DailyCount> DailyCounts(string fromDay, string toDay);
 
     // ---- comments (see Comments.cs; who may do what is checked by the caller) ----
     /// <summary>A new comment under the build, by the account (its nickname as the author); null when the build does not exist.</summary>
@@ -219,6 +225,13 @@ public sealed partial class BuildStore : IBuildStore
                 build_id TEXT NOT NULL,
                 day TEXT NOT NULL);
             CREATE INDEX IF NOT EXISTS uses_seen_day ON uses_seen (day);
+            -- Starts and page views per UTC day and build, for the admins' statistics page: counts only, nobody's id.
+            CREATE TABLE IF NOT EXISTS daily_counts (
+                day TEXT NOT NULL,
+                build_id TEXT NOT NULL,
+                uses INTEGER NOT NULL DEFAULT 0,
+                views INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (day, build_id));
             """);
         AddColumn(connection, "loop");
         AddColumn(connection, "creator_network");
@@ -601,6 +614,18 @@ public sealed partial class BuildStore : IBuildStore
         command.Parameters.AddWithValue("$day", day);
         command.Parameters.AddWithValue("$key", Keyed(SeenKey(kind, visitorId, id, day)));
         var counted = command.ExecuteNonQuery() == 2; // the new day-entry and the count
+        if (counted)
+        {
+            using var daily = connection.CreateCommand();
+            daily.Transaction = transaction;
+            daily.CommandText = $"""
+                INSERT INTO daily_counts (day, build_id, {column}) VALUES ($day, $id, 1)
+                ON CONFLICT (day, build_id) DO UPDATE SET {column} = {column} + 1;
+                """;
+            daily.Parameters.AddWithValue("$day", day);
+            daily.Parameters.AddWithValue("$id", id);
+            daily.ExecuteNonQuery();
+        }
         using var read = connection.CreateCommand();
         read.Transaction = transaction;
         read.CommandText = $"SELECT {column} FROM builds WHERE id = $id";
@@ -608,6 +633,20 @@ public sealed partial class BuildStore : IBuildStore
         var count = read.ExecuteScalar();
         transaction.Commit();
         return count is null ? (UseResult.NotFound, 0) : (counted ? UseResult.Counted : UseResult.AlreadyCounted, (int)(long)count);
+    }
+
+    public IReadOnlyList<DailyCount> DailyCounts(string fromDay, string toDay)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT day, build_id, uses, views FROM daily_counts WHERE day >= $from AND day <= $to ORDER BY day, build_id";
+        command.Parameters.AddWithValue("$from", fromDay);
+        command.Parameters.AddWithValue("$to", toDay);
+        var counts = new List<DailyCount>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+            counts.Add(new DailyCount(reader.GetString(0), reader.GetString(1), reader.GetInt32(2), reader.GetInt32(3)));
+        return counts;
     }
 
     /// <summary>The UTC day a use counts in ("2026-11-29").</summary>

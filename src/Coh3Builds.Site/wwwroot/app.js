@@ -1494,9 +1494,9 @@ function renderNav() {
   const nav = document.getElementById('account-nav');
   if (!nav) return;
   nav.replaceChildren(...(me
-    ? [h('a', { href: '#/me', class: 'me-link', title: t('Your profile'), 'aria-label': `${t('Your profile')}: ${me.nickname}` },
+    ? [me.stats && h('a', { href: '#/stats' }, t('Statistics')), h('a', { href: '#/me', class: 'me-link', title: t('Your profile'), 'aria-label': `${t('Your profile')}: ${me.nickname}` },
       h('span', { class: 'name' }, me.nickname))]
-    : [h('a', { href: '#/login' }, t('Log in')), h('a', { href: '#/signup' }, t('Sign up'))]));
+    : [h('a', { href: '#/login' }, t('Log in')), h('a', { href: '#/signup' }, t('Sign up'))]).filter(Boolean));
 }
 
 const isMine = build => !!(me && build?.ownerUsername && build.ownerUsername.toLowerCase() === me.username.toLowerCase());
@@ -1992,6 +1992,58 @@ function introPage() {
       h('a', { class: 'btn', href: '#/import' }, t('Import from a replay'))));
 }
 
+// ---------- usage statistics ----------
+// Only for the admins (me.stats; the server answers 404 to anyone else): alarm starts and page views per UTC day.
+
+const STATS_PERIODS = [7, 30, 90, 365];
+
+/** One measure as bars, a day each; hovering (or focusing) a day says its number below. */
+function statsChart(label, days, key) {
+  const max = Math.max(1, ...days.map(d => d[key]));
+  const total = days.reduce((sum, d) => sum + d[key], 0);
+  const readout = h('p', { class: 'muted stat-readout', role: 'status' }, t('Most in a day: {n}', { n: max }));
+  const bars = days.map(d => {
+    const bar = h('span', { class: 'stat-bar' });
+    bar.style.height = `${d[key] / max * 100}%`;
+    const say = () => { readout.textContent = `${d.day}: ${d[key]}`; };
+    return h('span', { class: 'stat-col', tabindex: 0, title: `${d.day}: ${d[key]}`, onmouseenter: say, onfocus: say }, bar);
+  });
+  return h('section', { class: 'stat-panel' },
+    h('h2', {}, label, ' ', h('span', { class: 'stat-total' }, total)),
+    h('div', { class: `stat-chart${days.length > 90 ? ' dense' : ''}`, role: 'img', 'aria-label': `${label}: ${total}` }, bars),
+    h('div', { class: 'stat-axis muted' }, h('span', {}, days[0].day), h('span', {}, days[days.length - 1].day)),
+    readout);
+}
+
+function statsTable(head, rows) {
+  return h('table', { class: 'stat-table' },
+    h('thead', {}, h('tr', {}, head.map((text, i) => h('th', { class: i ? 'num' : null }, text)))),
+    h('tbody', {}, rows.map(cells => h('tr', {}, cells.map((cell, i) => h('td', { class: i ? 'num' : null }, cell))))));
+}
+
+async function statsPage(params) {
+  if (!me) { location.hash = '#/login?next=%23%2Fstats'; return; }
+  if (!me.stats) return listPage();
+  const days = STATS_PERIODS.includes(Number(params.get('days'))) ? Number(params.get('days')) : 30;
+  const stats = await api(`/api/private/stats?days=${days}`);
+  const counted = stats.days.filter(d => d.uses || d.views).reverse();
+  render(
+    h('h1', {}, t('Usage statistics')),
+    h('p', { class: 'muted' }, t('Each visitor counts once per build and day (UTC). Daily counts began when this page was added: earlier days show zero.')),
+    h('div', { class: 'row stat-periods' }, STATS_PERIODS.map(n =>
+      h('a', { class: `chip${n === days ? ' on' : ''}`, href: `#/stats?days=${n}` }, t('Last {n} days', { n })))),
+    h('div', { class: 'stat-panels' },
+      statsChart(t('Alarm starts'), stats.days, 'uses'),
+      statsChart(t('Page views'), stats.days, 'views')),
+    counted.length === 0 ? h('p', { class: 'muted' }, t('Nothing counted in this period yet.')) : [
+      h('h2', {}, t('Per build')),
+      statsTable([t('Build'), t('Alarm starts'), t('Page views')], stats.builds.map(b =>
+        [b.title ? h('a', { href: `#/b/${b.id}` }, b.title) : h('span', { class: 'muted' }, t('(deleted build)')), b.uses, b.views])),
+      h('h2', {}, t('Per day')),
+      statsTable([t('Day'), t('Alarm starts'), t('Page views')], counted.map(d => [d.day, d.uses, d.views])),
+    ]);
+}
+
 // ---------- tournament draft ----------
 // Only for the accounts the server allows (me.tournament): the page's code is not in wwwroot and the server answers 404
 // to anyone else. A visitor gets a page that says what it is and asks for a login; a draft's own link (an invitation)
@@ -2050,6 +2102,7 @@ async function route() {
       await editorPage({ id: parts[1] });
     } else if (parts[0] === 'builds') await listPage();
     else if (parts[0] === 'tournament') await tournamentRoute(parts[1]);
+    else if (parts[0] === 'stats') await statsPage(params);
     else if (parts.length === 0) introPage();
     else await listPage();
   } catch (error) {

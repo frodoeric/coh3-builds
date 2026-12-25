@@ -478,5 +478,17 @@
   "Only its author, the build's author or a moderator can delete this comment.": "このコメントを削除できるのは投稿者、ビルドの作成者、モデレーターだけです。",
   "You cannot report your own comment.": "自分のコメントは報告できません。",
   "Only a moderator can do this.": "これができるのはモデレーターだけです。",
-  "This build has too many comments already.": "このビルドにはすでにコメントが多すぎます。"
+  "This build has too many comments already.": "このビルドにはすでにコメントが多すぎます。",
+  "Statistics": "統計",
+  "Usage statistics": "利用統計",
+  "Each visitor counts once per build and day (UTC). Daily counts began when this page was added: earlier days show zero.": "各訪問者はビルドごとに1日1回（UTC）カウントされます。日別カウントはこのページの追加時に始まったため、それ以前の日は0です。",
+  "Last {n} days": "過去{n}日間",
+  "Alarm starts": "アラーム開始数",
+  "Page views": "ページ閲覧数",
+  "Most in a day: {n}": "1日の最大: {n}",
+  "Nothing counted in this period yet.": "この期間はまだ何もカウントされていません。",
+  "Per build": "ビルド別",
+  "Per day": "日別",
+  "Day": "日",
+  "(deleted build)": "（削除されたビルド）"
 }
